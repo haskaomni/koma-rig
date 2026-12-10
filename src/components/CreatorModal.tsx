@@ -26,15 +26,27 @@ import {
   decomposeCharacterStreamApi,
   detectLandmarksApi,
   generateCharacterApi,
-  getActiveApiConfig,
   regeneratePartApi,
   removeBackgroundApi,
 } from '../services/api';
-import {
-  isQuotaOrBillingError,
-  runRecursiveDecomposePipeline,
-  type RecursiveDecomposeCheckpoint,
-} from '../utils/recursiveDecompose';
+
+interface DecomposeCheckpoint {
+  sourceImageUrl: string;
+  workingImage?: string;
+  landmarks?: AvatarLandmarks;
+}
+
+function isQuotaOrBillingError(errOrMsg: unknown): boolean {
+  const msg =
+    typeof errOrMsg === 'string'
+      ? errOrMsg
+      : errOrMsg instanceof Error
+      ? errOrMsg.message
+      : String(errOrMsg || '');
+  return /\b402\b|insufficient|quota|credit|balance|payment\s*required|billing|exceeded|out\s*of\s*funds|余额|额度|欠费|充值|积分不足|配额/i.test(
+    msg
+  );
+}
 import { localSmartDecompose } from '../engine/localDecomposer';
 import { useI18n } from '../i18n/I18nContext';
 import type { TranslationKey } from '../i18n/translations';
@@ -115,7 +127,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const checkpointRef = useRef<RecursiveDecomposeCheckpoint | null>(null);
+  const checkpointRef = useRef<DecomposeCheckpoint | null>(null);
   const [copiedError, setCopiedError] = useState(false);
   const [isQuotaError, setIsQuotaError] = useState(false);
   const [hasResumableCheckpoint, setHasResumableCheckpoint] = useState(false);
@@ -316,8 +328,6 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
       setStreamedParts([]);
       checkpointRef.current = {
         sourceImageUrl,
-        completedBranches: {},
-        completedExprParts: {},
       };
       setHasResumableCheckpoint(false);
     }
@@ -448,80 +458,6 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         });
       };
 
-      // Primary path: Gemini 4 Physics-First Dynamic Recursive Decomposition (Depth 2)
-      // when using a relay with native layer-decomposition model.
-      const activeCfg = getActiveApiConfig();
-      const canUseRecursive =
-        activeCfg.provider === 'relay' &&
-        Boolean(activeCfg.layerModel?.trim()) &&
-        Boolean(detectedLandmarks);
-
-      let fallbackSkipLayerModel = false;
-
-      if (canUseRecursive && detectedLandmarks) {
-        try {
-          const recResult = await runRecursiveDecomposePipeline({
-            sourceImageUrl: workingImage,
-            landmarks: detectedLandmarks,
-            maxDepth: 2,
-            imageSize,
-            checkpoint: ckpt,
-            signal: controller.signal,
-            onProgress: (info) => {
-              setProgress({
-                step: info.step,
-                total: info.total,
-                message: info.message,
-              });
-              if (info.part) {
-                upsertStreamedPart(info.part);
-              }
-            },
-          });
-
-          setProgress({
-            step: 10,
-            total: 10,
-            message: t('creator.progDoneClean', { count: recResult.parts.length }),
-          });
-
-          const newModel: AvatarModel = {
-            id: `nb3-${Date.now()}`,
-            name: displayName,
-            sourceImageUrl: workingImage,
-            width: fullW,
-            height: fullH,
-            parts: recResult.parts,
-            landmarks: detectedLandmarks,
-            createdWith: 'nano-banana-3',
-            createdAt: Date.now(),
-            modelNote: `由 Gemini 4 + Nano Banana 3 动态递归物理拆解生成（${recResult.parts.length} 层）`,
-          };
-          setStreamedParts(recResult.parts);
-          setCompletedModel(newModel);
-          onModelCreated?.(newModel);
-          checkpointRef.current = null;
-          setHasResumableCheckpoint(false);
-          setIsQuotaError(false);
-          return;
-        } catch (recErr: any) {
-          // User abort or billing/quota errors MUST pause so the user can top up & resume!
-          if (recErr?.name === 'AbortError' || isQuotaOrBillingError(recErr)) {
-            throw recErr;
-          }
-          // Otherwise (e.g. upstream layer-decomposition model temporarily unavailable / 400),
-          // seamlessly fall back to standard Nano Banana 3 part-by-part decomposition!
-          console.warn('[CreatorModal] Recursive layer model failed, falling back to standard Nano Banana 3:', recErr);
-          fallbackSkipLayerModel = true;
-          setStreamedParts([]);
-          setProgress({
-            step: 2,
-            total: totalSteps,
-            message: '多图层拆解模型暂不可用，正在自动回退至 Nano Banana 3 标准逐层拆件...',
-          });
-        }
-      }
-
       const result = await decomposeCharacterStreamApi(
         {
           imageUrl: workingImage,
@@ -531,7 +467,6 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
           aspectRatio: fullAspectRatio,
           precomputedLandmarks: detectedLandmarks,
           precomputedHasTwinTails: detectedHasTwinTails,
-          skipLayerModel: fallbackSkipLayerModel,
           headRoi: headRoiCrop
             ? {
                 imageUrl: headRoiCrop.roiImageUrl,

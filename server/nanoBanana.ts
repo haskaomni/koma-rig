@@ -38,7 +38,6 @@ export interface DecomposeOptions {
   precomputedLandmarks?: AvatarLandmarks;
   precomputedHasTwinTails?: boolean;
   headRoi?: HeadRoiPayload;
-  skipLayerModel?: boolean;
 }
 
 export interface ProgressCallback {
@@ -1746,8 +1745,7 @@ export async function decomposeCharacterPipeline(
   } else {
     let completed = 2;
     const total = allSpecs.length + 2;
-    const layerModelId =
-      resolved.protocol === 'relay' && !options.skipLayerModel ? resolved.layerModel : null;
+    const layerModelId = resolved.protocol === 'relay' ? resolved.layerModel : null;
 
     // Two-stage parallel native layer decomposition using `google/nano-banana-3-layer-decomposition`:
     //  - Track A (Full Canvas): back_hair + [twin_tail_l, twin_tail_r] + body + front_hair (1 call)
@@ -1982,165 +1980,4 @@ async function runInBatches<T, R>(
   const runners = Array.from({ length: Math.min(concurrency, items.length) }, () => next());
   await Promise.all(runners);
   return results;
-}
-
-// ============================================================================
-// Stateless Gemini-4 Physics-First Recursive Decomposition Endpoints
-// (Orchestrated by browser Canvas to stay 100% Cloudflare Workers compatible)
-// ============================================================================
-
-export interface RecursivePlanRequest {
-  mode: 'root' | 'inspect' | 'arm_qa';
-  images: string[]; // JPEG/PNG data URLs (rendered on neutral checker by client)
-  nodeMeta?: {
-    id: string;
-    name: string;
-    bone: string;
-    physics: string;
-  };
-  depth?: number;
-  maxDepth?: number;
-}
-
-/**
- * Sanitize & cap prompts sent to image generation/decomposition models so they
- * stay well under the 2000-char upstream limit and never trigger safety filters
- * with words like "cut", "skull", "bare", "chest", "bust", "armpit", "choker".
- */
-function sanitizeImagePrompt(raw: string, maxChars: number): string {
-  const cleaned = String(raw || '')
-    .replace(/\bstrict\s+chin-?cut\b/gi, 'clean jawline boundary')
-    .replace(/\bchin-?cut\b/gi, 'clean jawline boundary')
-    .replace(/\bcut(?:ting)?\s+(?:cleanly|off|along|below|flat|straight)\b/gi, 'cleanly separated')
-    .replace(/\bcutout\b/gi, 'silhouette')
-    .replace(/\bcut\b/gi, 'separated')
-    .replace(/\bsever(?:ed|ing)?\b/gi, 'separated')
-    .replace(/\bskull\b/gi, 'top of head')
-    .replace(/\bbald\b/gi, 'hairless')
-    .replace(/\bbare\b/gi, 'plain')
-    .replace(/\barmpit\b/gi, 'inner sleeve')
-    .replace(/\bcollarbone\b/gi, 'upper neckline')
-    .replace(/\bchoker\b/gi, 'neck ribbon')
-    .replace(/\bbust\b/gi, 'upper outfit')
-    .replace(/\bchest\b/gi, 'front blouse')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (cleaned.length <= maxChars) return cleaned;
-  return cleaned.slice(0, maxChars - 1).trimEnd();
-}
-
-export async function recursivePlanWithVLM(
-  cfg: ProviderConfig,
-  req: RecursivePlanRequest
-): Promise<Record<string, any>> {
-  let systemPrompt = '';
-  let userPrompt = '';
-
-  const safetyRule =
-    'PROMPT SAFETY & LENGTH: All generated English prompts (`decomposition_prompt`, `layer_description`, `fix_prompt`, `completion_prompt`) MUST be short, neutral 2D anime PSD sprite-sheet terms (max 110 chars per layer_description, max 160 chars for edit prompts). NEVER use words like "cut", "sever", "skull", "bald", "bare", "chest", "bust", "armpit", "collarbone", or "choker".';
-
-  if (req.mode === 'root') {
-    systemPrompt =
-      `You are a 2D anime Live2D PSD layer planner. Separate ONLY parts that move independently; keep rigidly attached parts on their parent layer with zero duplication. Adapt to this specific character. ${safetyRule} Output strict JSON only.`;
-    userPrompt = `Plan 3 to 4 coarse Depth-1 transparent PNG sprite layers (BACK to FRONT, index 0..N-1) for this 2D anime character:
-1. Hanging back hair / twin-tails / tail (ONLY if present behind shoulders): start cleanly below hair ribbons; leave top crown hair on the head layer.
-2. \`body_outfit\`: upper garment, outfit, shoulders, sleeves, collar, neck ribbon, and a smooth elongated neck cylinder extending upward behind the chin.
-3. \`head_face\`: head, ears, eyes, eyebrows, mouth, top crown hair, hair ribbons, and flat forehead bangs. Exclude hanging cheek sidelocks (put on layer 4 if present) and stop cleanly at the jawline (no neck below chin).
-4. \`movable_front\` (ONLY if hanging cheek sidelocks or movable animal ears exist): ONLY those independent swinging strands/ears (no forehead bangs or crown hair).
-
-JSON schema:
-{"character_summary":"...","decomposition_prompt":"short neutral 2D PSD layer split instruction","children":[{"id":"...","name":"中文名","bone":"head|body","physics":"none|hair_long|hair_front|accessory|bust","anchorSide":"top|bottom|inner|center","pivot":[0.5,0.35],"layer_description":"concise <=110 chars English sprite description"}]}`;
-  } else if (req.mode === 'inspect') {
-    const m = req.nodeMeta || { id: 'node', name: 'part', bone: 'head', physics: 'none' };
-    const depth = req.depth ?? 1;
-    const maxDepth = req.maxDepth ?? 2;
-    systemPrompt =
-      `You are a 2D anime Live2D PSD QA planner. Image 1 = full character, Image 2 = current transparent PNG layer on gray checker. Enforce zero duplication and clean sprite boundaries. ${safetyRule} Output strict JSON only.`;
-    userPrompt = `Node: id=${m.id}, name=${m.name}, bone=${m.bone}, physics=${m.physics}, depth=${depth}/${maxDepth}.
-Rules:
-1. \`fix_mode\` ("none"|"cleanup"|"inpaint"): For head layer, set "cleanup" if neck shows below chin or hanging cheek sidelocks are duplicated on head. For body layer, set "inpaint" if neck is too short.
-2. \`should_split\` (false if depth>=maxDepth or already atomic):
-   - Back hair/twin-tails -> split into independent hanging bundles (e.g. twintail_left, twintail_right).
-   - Movable front -> split ONLY into independent swinging strands (sidelock_left, sidelock_right; never duplicate bangs).
-   - Head -> 5 layers BACK-to-FRONT: [head_base (face + ears + crown hair + forehead bangs, clean skin with no eyes/brows/mouth/sidelocks/neck), eye_r (viewer-left), eye_l (viewer-right), eyebrows, mouth].
-   - Body -> ONLY split arms if hanging cleanly at sides: [arm_left_view (full 3D sleeve+arm with rounded shoulder top), arm_right_view (full 3D sleeve+arm with rounded shoulder top), torso_base (symmetric blouse + full neck), chest_ribbon (front bow if present)]. If arms overlap front garment, keep on torso_base.
-3. Provide \`anchorSide\` ("top"|"bottom"|"inner"|"center") and normalized \`pivot: [x,y]\` for every child.
-
-JSON schema:
-{"inspection_note":"...","fix_mode":"none|cleanup|inpaint","fix_reason":"","fix_prompt":"","should_split":true,"split_reason":"","decomposition_prompt":"short <=140 chars English instruction","children":[{"id":"...","name":"中文名","bone":"body|head|eye_l|eye_r|brow|mouth","physics":"none|hair_front|hair_long|arm_l|arm_r|accessory|bust","anchorSide":"top|bottom|inner|center","pivot":[0.5,0.4],"layer_description":"concise <=110 chars English description"}]}`;
-  } else {
-    const m = req.nodeMeta || { id: 'arm', name: 'arm', bone: 'body', physics: 'arm_l' };
-    systemPrompt =
-      `You are a 2D anime sprite artist auditing a separated sleeve/arm layer. Image 1 = full character, Image 2 = sleeve layer on gray checker. ${safetyRule} Output strict JSON only.`;
-    userPrompt = `Audit '${m.name}' (${m.id}). If the top-inner sleeve edge looks flat or has stray front-blouse frills instead of a smooth rounded puff-sleeve shoulder top, set needs_completion=true and write a short neutral English completion_prompt (<=150 chars) to smoothly round out the top sleeve edge on transparent background while keeping the rest identical.
-JSON: {"needs_completion":true,"reason":"...","completion_prompt":"..."}`;
-  }
-
-  const rawText = await invokeVisionJson(cfg, userPrompt, req.images, systemPrompt);
-  const match = rawText.match(/\{[\s\S]*\}/);
-  if (!match) {
-    throw new Error(`VLM 未返回有效 JSON 规划：${rawText.slice(0, 200)}`);
-  }
-  return JSON.parse(match[0]);
-}
-
-export async function recursiveDecomposeLayer(
-  cfg: ProviderConfig,
-  args: {
-    inputImage: string;
-    prompt: string;
-    layerDescriptions: string[];
-    aspectRatio?: string;
-    imageSize?: '1K' | '2K';
-  }
-): Promise<{ images: string[] }> {
-  const resolved = resolveEffectiveModels(cfg);
-  if (resolved.protocol !== 'relay' || !resolved.layerModel) {
-    throw new Error('当前 API 渠道未配置多图层拆解模型（layerModel），无法执行原生递归拆层。');
-  }
-  const safePrompt = sanitizeImagePrompt(
-    args.prompt || 'Separate this 2D anime character illustration into clean transparent PNG sprite layers.',
-    220
-  );
-  const safeDescriptions = args.layerDescriptions.map((d) => sanitizeImagePrompt(d, 160));
-  const res = await invokeRelayLayerDecomposition(cfg, resolved.baseUrl, resolved.layerModel, {
-    inputImage: args.inputImage,
-    prompt: safePrompt,
-    layerDescriptions: safeDescriptions,
-    aspectRatio: args.aspectRatio,
-    imageSize: args.imageSize || '1K',
-  });
-  if (!res.ok || res.images.length === 0) {
-    throw new Error(res.error || `原生拆层返回空结果 (HTTP ${res.status})`);
-  }
-  return {
-    images: res.images.map((im) => toDataUrl(im.data, im.mimeType)),
-  };
-}
-
-export async function recursiveEditLayer(
-  cfg: ProviderConfig,
-  args: {
-    inputImage: string;
-    prompt: string;
-    aspectRatio?: string;
-    imageSize?: '1K' | '2K';
-  }
-): Promise<{ imageUrl: string }> {
-  const safePrompt = sanitizeImagePrompt(args.prompt, 320);
-  const edited = await invokeImageModel(cfg, {
-    prompt: safePrompt,
-    inputImage: args.inputImage,
-    aspectRatio: args.aspectRatio || '1:1',
-    imageSize: args.imageSize || '1K',
-    background: 'transparent',
-  });
-  const first = edited.images[0];
-  if (!first) {
-    throw new Error('图层补全/清理未返回图像结果。');
-  }
-  return {
-    imageUrl: toDataUrl(first.data, first.mimeType),
-  };
 }

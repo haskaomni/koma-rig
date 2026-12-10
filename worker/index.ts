@@ -9,9 +9,6 @@ import {
   detectCharacterLandmarks,
   decomposeCharacterPipeline,
   regenerateSinglePartByRole,
-  recursivePlanWithVLM,
-  recursiveDecomposeLayer,
-  recursiveEditLayer,
 } from '../server/nanoBanana.js';
 
 interface Fetcher {
@@ -289,7 +286,6 @@ export default {
         precomputedLandmarks,
         precomputedHasTwinTails,
         headRoi,
-        skipLayerModel = false,
       } = body;
       if (!imageUrl || typeof imageUrl !== 'string') {
         return jsonResponse({ error: '缺少源角色图片。' }, 400);
@@ -341,7 +337,6 @@ export default {
               precomputedLandmarks,
               precomputedHasTwinTails,
               headRoi,
-              skipLayerModel,
             },
             (ev) => {
               void sendEvent(ev as unknown as Record<string, unknown>);
@@ -421,69 +416,6 @@ export default {
           { error: formatUpstreamError(err, '单部件重绘失败。') },
           500
         );
-      }
-    }
-
-    // POST /api/recursive/plan
-    if (url.pathname === '/api/recursive/plan' && request.method === 'POST') {
-      const body = await readJsonBody(request);
-      const cfg = resolveProviderConfig(request, env, body);
-      const errMsg = validateConfig(cfg);
-      if (errMsg) return jsonResponse({ error: errMsg }, 401);
-      const { mode, images, nodeMeta, depth, maxDepth } = body;
-      if (!mode || !Array.isArray(images) || images.length === 0) {
-        return jsonResponse({ error: '缺少递归规划所需图像参数。' }, 400);
-      }
-      try {
-        const plan = await recursivePlanWithVLM(cfg, { mode, images, nodeMeta, depth, maxDepth });
-        return jsonResponse({ plan });
-      } catch (err: any) {
-        console.error('[CF /api/recursive/plan]', err);
-        return jsonResponse({ error: formatUpstreamError(err, '视觉模型规划失败。') }, 500);
-      }
-    }
-
-    // POST /api/recursive/decompose
-    if (url.pathname === '/api/recursive/decompose' && request.method === 'POST') {
-      const body = await readJsonBody(request);
-      const cfg = resolveProviderConfig(request, env, body);
-      const errMsg = validateConfig(cfg);
-      if (errMsg) return jsonResponse({ error: errMsg }, 401);
-      const { inputImage, prompt, layerDescriptions, aspectRatio, imageSize = '1K' } = body;
-      if (!inputImage || !Array.isArray(layerDescriptions) || layerDescriptions.length === 0) {
-        return jsonResponse({ error: '缺少递归拆层所需参数。' }, 400);
-      }
-      try {
-        const out = await recursiveDecomposeLayer(cfg, {
-          inputImage,
-          prompt: prompt || 'Decompose into clean pixel-registered RGBA layers.',
-          layerDescriptions,
-          aspectRatio,
-          imageSize,
-        });
-        return jsonResponse(out);
-      } catch (err: any) {
-        console.error('[CF /api/recursive/decompose]', err);
-        return jsonResponse({ error: formatUpstreamError(err, '多图层拆解失败。') }, 500);
-      }
-    }
-
-    // POST /api/recursive/edit
-    if (url.pathname === '/api/recursive/edit' && request.method === 'POST') {
-      const body = await readJsonBody(request);
-      const cfg = resolveProviderConfig(request, env, body);
-      const errMsg = validateConfig(cfg);
-      if (errMsg) return jsonResponse({ error: errMsg }, 401);
-      const { inputImage, prompt, aspectRatio, imageSize = '1K' } = body;
-      if (!inputImage || !prompt) {
-        return jsonResponse({ error: '缺少图层补全/清理所需参数。' }, 400);
-      }
-      try {
-        const out = await recursiveEditLayer(cfg, { inputImage, prompt, aspectRatio, imageSize });
-        return jsonResponse(out);
-      } catch (err: any) {
-        console.error('[CF /api/recursive/edit]', err);
-        return jsonResponse({ error: formatUpstreamError(err, '图层补全/清理失败。') }, 500);
       }
     }
 

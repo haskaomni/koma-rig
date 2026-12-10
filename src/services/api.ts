@@ -378,7 +378,6 @@ export async function decomposeCharacterStreamApi(
       box: RectNorm;
       landmarks?: AvatarLandmarks;
     };
-    skipLayerModel?: boolean;
   },
   onEvent: (
     ev: DecomposeProgressEvent & {
@@ -483,74 +482,6 @@ export async function regeneratePartApi(
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data?.error || '单部件重绘失败');
-  }
-  return data;
-}
-
-export async function recursivePlanApi(
-  payload: {
-    mode: 'root' | 'inspect' | 'arm_qa';
-    images: string[];
-    nodeMeta?: { id: string; name: string; bone: string; physics: string };
-    depth?: number;
-    maxDepth?: number;
-  },
-  signal?: AbortSignal
-): Promise<{ plan: Record<string, any> }> {
-  const res = await fetch('/api/recursive/plan', {
-    method: 'POST',
-    headers: buildHeaders(),
-    body: JSON.stringify(payload),
-    signal,
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error || '视觉模型递归规划失败');
-  }
-  return data;
-}
-
-export async function recursiveDecomposeApi(
-  payload: {
-    inputImage: string;
-    prompt: string;
-    layerDescriptions: string[];
-    aspectRatio?: string;
-    imageSize?: '1K' | '2K';
-  },
-  signal?: AbortSignal
-): Promise<{ images: string[] }> {
-  const res = await fetch('/api/recursive/decompose', {
-    method: 'POST',
-    headers: buildHeaders(),
-    body: JSON.stringify(payload),
-    signal,
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error || '原生多图层拆解失败');
-  }
-  return data;
-}
-
-export async function recursiveEditApi(
-  payload: {
-    inputImage: string;
-    prompt: string;
-    aspectRatio?: string;
-    imageSize?: '1K' | '2K';
-  },
-  signal?: AbortSignal
-): Promise<{ imageUrl: string }> {
-  const res = await fetch('/api/recursive/edit', {
-    method: 'POST',
-    headers: buildHeaders(),
-    body: JSON.stringify(payload),
-    signal,
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error || '部件补全/清理失败');
   }
   return data;
 }
