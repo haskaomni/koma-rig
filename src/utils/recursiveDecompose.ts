@@ -773,7 +773,7 @@ export async function runRecursiveDecomposePipeline(options: {
                 const editRes = await recursiveEditApi(
                   {
                     inputImage: armRoi ? armRoi.cropDataUrl : subCanvas.toDataURL('image/png'),
-                    prompt: `${qa.completion_prompt} CRITICAL: Output a single, clean, complete 3D sleeve & arm entity on a pure transparent RGBA background. Keep the forearm, lower sleeve, outer silhouette, and exact canvas position 100% unchanged.`,
+                    prompt: `${qa.completion_prompt} Keep lower sleeve, colors, and exact canvas position unchanged on transparent PNG background.`,
                     aspectRatio: armRoi ? '1:1' : fullAr,
                     imageSize,
                   },
