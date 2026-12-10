@@ -289,6 +289,7 @@ export default {
         precomputedLandmarks,
         precomputedHasTwinTails,
         headRoi,
+        skipLayerModel = false,
       } = body;
       if (!imageUrl || typeof imageUrl !== 'string') {
         return jsonResponse({ error: '缺少源角色图片。' }, 400);
@@ -340,6 +341,7 @@ export default {
               precomputedLandmarks,
               precomputedHasTwinTails,
               headRoi,
+              skipLayerModel,
             },
             (ev) => {
               void sendEvent(ev as unknown as Record<string, unknown>);

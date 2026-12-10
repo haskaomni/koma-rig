@@ -456,51 +456,70 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         Boolean(activeCfg.layerModel?.trim()) &&
         Boolean(detectedLandmarks);
 
+      let fallbackSkipLayerModel = false;
+
       if (canUseRecursive && detectedLandmarks) {
-        const recResult = await runRecursiveDecomposePipeline({
-          sourceImageUrl: workingImage,
-          landmarks: detectedLandmarks,
-          maxDepth: 2,
-          imageSize,
-          checkpoint: ckpt,
-          signal: controller.signal,
-          onProgress: (info) => {
-            setProgress({
-              step: info.step,
-              total: info.total,
-              message: info.message,
-            });
-            if (info.part) {
-              upsertStreamedPart(info.part);
-            }
-          },
-        });
+        try {
+          const recResult = await runRecursiveDecomposePipeline({
+            sourceImageUrl: workingImage,
+            landmarks: detectedLandmarks,
+            maxDepth: 2,
+            imageSize,
+            checkpoint: ckpt,
+            signal: controller.signal,
+            onProgress: (info) => {
+              setProgress({
+                step: info.step,
+                total: info.total,
+                message: info.message,
+              });
+              if (info.part) {
+                upsertStreamedPart(info.part);
+              }
+            },
+          });
 
-        setProgress({
-          step: 10,
-          total: 10,
-          message: t('creator.progDoneClean', { count: recResult.parts.length }),
-        });
+          setProgress({
+            step: 10,
+            total: 10,
+            message: t('creator.progDoneClean', { count: recResult.parts.length }),
+          });
 
-        const newModel: AvatarModel = {
-          id: `nb3-${Date.now()}`,
-          name: displayName,
-          sourceImageUrl: workingImage,
-          width: fullW,
-          height: fullH,
-          parts: recResult.parts,
-          landmarks: detectedLandmarks,
-          createdWith: 'nano-banana-3',
-          createdAt: Date.now(),
-          modelNote: `由 Gemini 4 + Nano Banana 3 动态递归物理拆解生成（${recResult.parts.length} 层）`,
-        };
-        setStreamedParts(recResult.parts);
-        setCompletedModel(newModel);
-        onModelCreated?.(newModel);
-        checkpointRef.current = null;
-        setHasResumableCheckpoint(false);
-        setIsQuotaError(false);
-        return;
+          const newModel: AvatarModel = {
+            id: `nb3-${Date.now()}`,
+            name: displayName,
+            sourceImageUrl: workingImage,
+            width: fullW,
+            height: fullH,
+            parts: recResult.parts,
+            landmarks: detectedLandmarks,
+            createdWith: 'nano-banana-3',
+            createdAt: Date.now(),
+            modelNote: `由 Gemini 4 + Nano Banana 3 动态递归物理拆解生成（${recResult.parts.length} 层）`,
+          };
+          setStreamedParts(recResult.parts);
+          setCompletedModel(newModel);
+          onModelCreated?.(newModel);
+          checkpointRef.current = null;
+          setHasResumableCheckpoint(false);
+          setIsQuotaError(false);
+          return;
+        } catch (recErr: any) {
+          // User abort or billing/quota errors MUST pause so the user can top up & resume!
+          if (recErr?.name === 'AbortError' || isQuotaOrBillingError(recErr)) {
+            throw recErr;
+          }
+          // Otherwise (e.g. upstream layer-decomposition model temporarily unavailable / 400),
+          // seamlessly fall back to standard Nano Banana 3 part-by-part decomposition!
+          console.warn('[CreatorModal] Recursive layer model failed, falling back to standard Nano Banana 3:', recErr);
+          fallbackSkipLayerModel = true;
+          setStreamedParts([]);
+          setProgress({
+            step: 2,
+            total: totalSteps,
+            message: '多图层拆解模型暂不可用，正在自动回退至 Nano Banana 3 标准逐层拆件...',
+          });
+        }
       }
 
       const result = await decomposeCharacterStreamApi(
@@ -512,6 +531,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
           aspectRatio: fullAspectRatio,
           precomputedLandmarks: detectedLandmarks,
           precomputedHasTwinTails: detectedHasTwinTails,
+          skipLayerModel: fallbackSkipLayerModel,
           headRoi: headRoiCrop
             ? {
                 imageUrl: headRoiCrop.roiImageUrl,

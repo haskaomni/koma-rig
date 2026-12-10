@@ -378,6 +378,7 @@ export async function decomposeCharacterStreamApi(
       box: RectNorm;
       landmarks?: AvatarLandmarks;
     };
+    skipLayerModel?: boolean;
   },
   onEvent: (
     ev: DecomposeProgressEvent & {

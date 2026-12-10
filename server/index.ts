@@ -239,6 +239,7 @@ app.post('/api/decompose', async (req, res) => {
     precomputedLandmarks,
     precomputedHasTwinTails,
     headRoi,
+    skipLayerModel = false,
   } = req.body || {};
   if (!imageUrl || typeof imageUrl !== 'string') {
     res.status(400).json({ error: '缺少源角色图片。' });
@@ -293,6 +294,7 @@ app.post('/api/decompose', async (req, res) => {
         precomputedLandmarks,
         precomputedHasTwinTails,
         headRoi,
+        skipLayerModel,
       },
       (ev) => sendEvent(ev)
     );

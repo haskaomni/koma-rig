@@ -38,6 +38,7 @@ export interface DecomposeOptions {
   precomputedLandmarks?: AvatarLandmarks;
   precomputedHasTwinTails?: boolean;
   headRoi?: HeadRoiPayload;
+  skipLayerModel?: boolean;
 }
 
 export interface ProgressCallback {
@@ -1745,7 +1746,8 @@ export async function decomposeCharacterPipeline(
   } else {
     let completed = 2;
     const total = allSpecs.length + 2;
-    const layerModelId = resolved.protocol === 'relay' ? resolved.layerModel : null;
+    const layerModelId =
+      resolved.protocol === 'relay' && !options.skipLayerModel ? resolved.layerModel : null;
 
     // Two-stage parallel native layer decomposition using `google/nano-banana-3-layer-decomposition`:
     //  - Track A (Full Canvas): back_hair + [twin_tail_l, twin_tail_r] + body + front_hair (1 call)
