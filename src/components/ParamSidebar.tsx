@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { RotateCcw, Sliders, Wind, Smile } from 'lucide-react';
 import type { RigParams } from '../types/rig';
+import { useI18n } from '../i18n/I18nContext';
 
 interface ParamSidebarProps {
   params: RigParams;
@@ -89,6 +90,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
   onResetParams,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('all');
+  const { t } = useI18n();
 
   const showFace = tab === 'face' || tab === 'all';
   const showPhysics = tab === 'physics' || tab === 'all';
@@ -100,15 +102,15 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
         <div className="flex items-center gap-2">
           <Sliders className="w-3.5 h-3.5 text-[#254EDB]" />
           <span className="text-[13px] font-semibold tracking-tight text-[#1A1917]">
-            骨骼参数检视器
+            {t('param.title')}
           </span>
         </div>
         <button
           onClick={onResetParams}
-          className="inline-flex items-center gap-1 rounded-md border border-[#DFD9CE] bg-white hover:border-[#254EDB]/50 hover:text-[#254EDB] px-2.5 py-1 text-[11px] font-medium text-[#4C4843] transition cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-md border border-[#DFD9CE] bg-white hover:border-[#254EDB]/50 hover:text-[#254EDB] px-2.5 py-1 text-[11px] font-medium text-[#4C4843] transition cursor-pointer shrink-0"
         >
           <RotateCcw className="w-3 h-3" />
-          归零
+          {t('param.reset')}
         </button>
       </div>
 
@@ -116,9 +118,9 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
       <div className="px-3 pt-2.5 pb-2 border-b border-[#EAE5DC] bg-[#F5F2EB]">
         <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#E9E4DA] p-0.5">
           {[
-            { id: 'all' as InspectorTab, label: '全部' },
-            { id: 'face' as InspectorTab, label: '头部表情' },
-            { id: 'physics' as InspectorTab, label: '身体物理' },
+            { id: 'all' as InspectorTab, label: t('param.tabAll') },
+            { id: 'face' as InspectorTab, label: t('param.tabFace') },
+            { id: 'physics' as InspectorTab, label: t('param.tabPhysics') },
           ].map((item) => {
             const active = tab === item.id;
             return (
@@ -146,12 +148,12 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
               <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-[#F1EDE5]">
                 <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#254EDB] flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#254EDB]" />
-                  头部三轴 · HEAD ANGLE
+                  {t('param.secHead')}
                 </h3>
                 <span className="font-mono-num text-[10px] text-[#9E978D]">±30°</span>
               </div>
               <FaderRow
-                label="左右转头"
+                label={t('param.angleX')}
                 paramCode="AngleX"
                 value={params.angleX}
                 liveValue={liveParams.angleX}
@@ -162,7 +164,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
                 onChange={(v) => onParamChange('angleX', v)}
               />
               <FaderRow
-                label="抬头低头"
+                label={t('param.angleY')}
                 paramCode="AngleY"
                 value={params.angleY}
                 liveValue={liveParams.angleY}
@@ -173,7 +175,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
                 onChange={(v) => onParamChange('angleY', v)}
               />
               <FaderRow
-                label="歪头倾斜"
+                label={t('param.angleZ')}
                 paramCode="AngleZ"
                 value={params.angleZ}
                 liveValue={liveParams.angleZ}
@@ -189,11 +191,11 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
               <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-[#F1EDE5]">
                 <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#0D9488] flex items-center gap-1.5">
                   <Smile className="w-3.5 h-3.5" />
-                  眼部与表情 · EYES &amp; FACE
+                  {t('param.secFace')}
                 </h3>
               </div>
               <FaderRow
-                label="左眼开闭"
+                label={t('param.eyeLOpen')}
                 paramCode="EyeL"
                 value={params.eyeLOpen}
                 liveValue={liveParams.eyeLOpen}
@@ -203,7 +205,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
                 onChange={(v) => onParamChange('eyeLOpen', v)}
               />
               <FaderRow
-                label="右眼开闭"
+                label={t('param.eyeROpen')}
                 paramCode="EyeR"
                 value={params.eyeROpen}
                 liveValue={liveParams.eyeROpen}
@@ -213,7 +215,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
                 onChange={(v) => onParamChange('eyeROpen', v)}
               />
               <FaderRow
-                label="视线左右"
+                label={t('param.eyeBallX')}
                 paramCode="EyeBallX"
                 value={params.eyeBallX}
                 liveValue={liveParams.eyeBallX}
@@ -223,7 +225,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
                 onChange={(v) => onParamChange('eyeBallX', v)}
               />
               <FaderRow
-                label="视线上下"
+                label={t('param.eyeBallY')}
                 paramCode="EyeBallY"
                 value={params.eyeBallY}
                 liveValue={liveParams.eyeBallY}
@@ -233,7 +235,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
                 onChange={(v) => onParamChange('eyeBallY', v)}
               />
               <FaderRow
-                label="眉毛情绪"
+                label={t('param.browY')}
                 paramCode="BrowY"
                 value={params.browY}
                 liveValue={liveParams.browY}
@@ -243,7 +245,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
                 onChange={(v) => onParamChange('browY', v)}
               />
               <FaderRow
-                label="嘴巴开合"
+                label={t('param.mouthOpenY')}
                 paramCode="MouthY"
                 value={params.mouthOpenY}
                 liveValue={liveParams.mouthOpenY}
@@ -253,7 +255,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
                 onChange={(v) => onParamChange('mouthOpenY', v)}
               />
               <FaderRow
-                label="脸颊红晕"
+                label={t('param.cheekBlush')}
                 paramCode="Cheek"
                 value={params.cheekBlush}
                 liveValue={liveParams.cheekBlush}
@@ -272,11 +274,11 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
             <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-[#F1EDE5]">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#E85D2A] flex items-center gap-1.5">
                 <Wind className="w-3.5 h-3.5" />
-                躯干与物理演算 · BODY &amp; PHYSICS
+                {t('param.secPhysics')}
               </h3>
             </div>
             <FaderRow
-              label="身体重心"
+              label={t('param.bodyAngleX')}
               paramCode="BodyX"
               value={params.bodyAngleX}
               liveValue={liveParams.bodyAngleX}
@@ -288,7 +290,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
               onChange={(v) => onParamChange('bodyAngleX', v)}
             />
             <FaderRow
-              label="身体扭转"
+              label={t('param.bodyAngleZ')}
               paramCode="BodyZ"
               value={params.bodyAngleZ}
               liveValue={liveParams.bodyAngleZ}
@@ -300,7 +302,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
               onChange={(v) => onParamChange('bodyAngleZ', v)}
             />
             <FaderRow
-              label="呼吸幅度"
+              label={t('param.breath')}
               paramCode="Breath"
               value={params.breath}
               liveValue={liveParams.breath}
@@ -311,7 +313,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
               onChange={(v) => onParamChange('breath', v)}
             />
             <FaderRow
-              label="总物理强度"
+              label={t('param.physicsStrength')}
               paramCode="PhysGain"
               value={params.physicsStrength}
               min={0}
@@ -321,7 +323,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
               onChange={(v) => onParamChange('physicsStrength', v)}
             />
             <FaderRow
-              label="胸部弹性"
+              label={t('param.bustPhysics')}
               paramCode="Bust"
               value={params.bustPhysics}
               min={0}
@@ -331,7 +333,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
               onChange={(v) => onParamChange('bustPhysics', v)}
             />
             <FaderRow
-              label="发丝/双马尾摆动"
+              label={t('param.hairPhysics')}
               paramCode="HairPhys"
               value={params.hairPhysics}
               min={0}
@@ -341,7 +343,7 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
               onChange={(v) => onParamChange('hairPhysics', v)}
             />
             <FaderRow
-              label="环境风力"
+              label={t('param.wind')}
               paramCode="Wind"
               value={params.wind}
               min={0}

@@ -17,6 +17,8 @@ import {
   Wind,
   Activity,
   Grid3X3,
+  Globe,
+  Check,
 } from 'lucide-react';
 import type {
   AvatarLandmarks,
@@ -48,10 +50,11 @@ import { ApiSettingsModal } from './components/ApiSettingsModal';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import {
   type ApiProviderMode,
-  PROVIDER_DEFAULTS,
   checkApiHealth,
   regeneratePartApi,
 } from './services/api';
+import { useI18n } from './i18n/I18nContext';
+import { LOCALE_OPTIONS } from './i18n/translations';
 import {
   exportRigBundleZip,
   exportHistoryBackupZip,
@@ -83,14 +86,45 @@ import {
   setActiveModelId,
 } from './services/historyStorage';
 
-const STAGE_SWATCHES: Array<{ id: StageBackground; label: string; color: string; ring: string }> = [
-  { id: 'paper', label: '画纸', color: '#F3F0E8', ring: '#CFC8BC' },
-  { id: 'grid', label: '透明格', color: '#E2DDD2', ring: '#BFB8AA' },
-  { id: 'chroma', label: '绿幕', color: '#00D62B', ring: '#059669' },
-  { id: 'ink', label: '墨暗', color: '#181C26', ring: '#334155' },
+const STAGE_SWATCHES: Array<{ id: StageBackground; color: string; ring: string }> = [
+  { id: 'paper', color: '#F3F0E8', ring: '#CFC8BC' },
+  { id: 'grid', color: '#E2DDD2', ring: '#BFB8AA' },
+  { id: 'chroma', color: '#00D62B', ring: '#059669' },
+  { id: 'ink', color: '#181C26', ring: '#334155' },
 ];
 
 export default function App() {
+  const {
+    locale,
+    setLocale,
+    t,
+    getExprLabel,
+    getMotionLabel,
+    getStageBgLabel,
+    getPartDisplayName,
+    getPresetDisplayName,
+  } = useI18n();
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!langMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setLangMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLangMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [langMenuOpen]);
+
   const [model, setModel] = useState<AvatarModel>(DEFAULT_PRESET_MODEL);
   const [params, setParams] = useState<RigParams>({ ...DEFAULT_RIG_PARAMS });
   const [liveParams, setLiveParams] = useState<RigParams>({ ...DEFAULT_RIG_PARAMS });
@@ -110,7 +144,9 @@ export default function App() {
     editLandmarks: false,
     background: 'paper',
   });
-  const [idleActLabel, setIdleActLabel] = useState<string | null>(null);
+  const [idleActCombo, setIdleActCombo] = useState<{ expr: ExpressionId; motion: MotionId } | null>(
+    null
+  );
   const [isRecording, setIsRecording] = useState(false);
   const [recordElapsedSec, setRecordElapsedSec] = useState(0);
   const [recordMeta, setRecordMeta] = useState<{
@@ -185,7 +221,7 @@ export default function App() {
         if (cancelled) return;
         if (loaded) {
           setModel(loaded);
-          showToast(`已自动恢复上次角色「${loaded.name}」`);
+          showToast(t('toast.restoredModel', { name: loaded.name }));
         } else if (records.length > 0) {
           setActiveModelId(null);
         }
@@ -251,14 +287,14 @@ export default function App() {
   const handleParamChange = useCallback(<K extends keyof RigParams>(key: K, value: RigParams[K]) => {
     lastUserActivityAtRef.current = performance.now() + 3000;
     autoSelectedExprRef.current = false;
-    setIdleActLabel(null);
+    setIdleActCombo(null);
     setParams((prev) => ({ ...prev, [key]: value }));
   }, []);
 
   const handleExpressionClick = useCallback(
     (exprId: ExpressionId) => {
       lastUserActivityAtRef.current = performance.now() + 2500;
-      setIdleActLabel(null);
+      setIdleActCombo(null);
       applyExpressionPreset(exprId, false);
     },
     [applyExpressionPreset]
@@ -266,19 +302,19 @@ export default function App() {
 
   const handleMotionClick = useCallback((motionId: MotionId) => {
     lastUserActivityAtRef.current = performance.now() + 2000;
-    setIdleActLabel(null);
+    setIdleActCombo(null);
     setActiveMotion({ id: motionId, startedAt: performance.now() });
   }, []);
 
   const handleResetParams = useCallback(() => {
     lastUserActivityAtRef.current = performance.now() + 2000;
     autoSelectedExprRef.current = false;
-    setIdleActLabel(null);
+    setIdleActCombo(null);
     setActiveExpression('normal');
     setActiveMotion(null);
     setParams({ ...DEFAULT_RIG_PARAMS });
-    showToast('所有骨骼参数已归零');
-  }, [showToast]);
+    showToast(t('toast.paramsReset'));
+  }, [showToast, t]);
 
   const toggleSetting = useCallback(
     (
@@ -294,7 +330,7 @@ export default function App() {
       setSettings((s) => {
         const nextVal = !s[key];
         if (key === 'autoIdle' && !nextVal) {
-          setIdleActLabel(null);
+          setIdleActCombo(null);
           if (autoSelectedExprRef.current) {
             autoSelectedExprRef.current = false;
             setActiveExpression('normal');
@@ -316,16 +352,21 @@ export default function App() {
       try {
         const res = await stageRef.current?.stopRecording();
         if (!res || res.blob.size === 0) {
-          showToast('录制时间过短，未生成有效视频数据');
+          showToast(t('toast.recTooShort'));
           return;
         }
         triggerVideoDownload(res.blob, model.name, res.ext);
         const sec = (res.durationMs / 1000).toFixed(1);
         showToast(
-          `录制完成并开始下载（${sec}s · ${res.width}×${res.height} · ${res.ext.toUpperCase()}）`
+          t('toast.recDone', {
+            sec,
+            w: res.width,
+            h: res.height,
+            ext: res.ext.toUpperCase(),
+          })
         );
       } catch (err: any) {
-        showToast(err?.message || '结束录制失败');
+        showToast(err?.message || t('toast.recStopFailed'));
       }
       return;
     }
@@ -337,7 +378,7 @@ export default function App() {
       }
       const info = stageRef.current?.startRecording();
       if (!info) {
-        showToast('舞台尚未就绪，请稍后再试');
+        showToast(t('toast.stageNotReady'));
         return;
       }
       isRecordingRef.current = true;
@@ -348,9 +389,9 @@ export default function App() {
       setToast(null);
       setIsRecording(true);
     } catch (err: any) {
-      showToast(err?.message || '当前浏览器不支持视频录制');
+      showToast(err?.message || t('toast.recUnsupported'));
     }
-  }, [model.name, settings.editLandmarks, showToast]);
+  }, [model.name, settings.editLandmarks, showToast, t]);
 
   // Live recording elapsed timer
   useEffect(() => {
@@ -375,7 +416,7 @@ export default function App() {
       lastUserActivityAtRef.current = performance.now();
       if (autoSelectedExprRef.current) {
         applyExpressionPreset('normal', false);
-        setIdleActLabel(null);
+        setIdleActCombo(null);
       }
     };
     const onUserAction = () => {
@@ -406,7 +447,7 @@ export default function App() {
       !historyOpen;
 
     if (!canAutoPlay) {
-      setIdleActLabel(null);
+      setIdleActCombo(null);
       return;
     }
 
@@ -442,7 +483,7 @@ export default function App() {
       lastAutoComboRef.current = { expr: pickedExpr.id, motion: pickedMotion.id };
       applyExpressionPreset(pickedExpr.id, true);
       setActiveMotion({ id: pickedMotion.id, startedAt: performance.now() });
-      setIdleActLabel(`${pickedExpr.label} · ${pickedMotion.label}`);
+      setIdleActCombo({ expr: pickedExpr.id, motion: pickedMotion.id });
     };
 
     const scheduleNext = (delayMs: number) => {
@@ -550,15 +591,16 @@ export default function App() {
 
   const handleRegeneratePart = useCallback(
     async (part: RigPart) => {
+      const partLabel = getPartDisplayName(part);
       try {
         const useRoi = isHeadRoiRole(part.role) && shouldUseHeadRoi(model.landmarks, false);
         const fullAspectRatio = computeNearestAspectRatio(model.width, model.height);
         let roiCrop = null;
         if (useRoi) {
-          showToast(`正在使用 1:1 头部特写对齐重绘「${part.name}」...`);
+          showToast(t('toast.regenRoi', { name: partLabel }));
           roiCrop = await buildHeadRoiCrop(model.sourceImageUrl, model.landmarks);
         } else {
-          showToast(`正在调用 Nano Banana 3 重新拆解「${part.name}」...`);
+          showToast(t('toast.regenNormal', { name: partLabel }));
         }
 
         const runAttempt = async (customInstruction?: string): Promise<string> => {
@@ -586,7 +628,7 @@ export default function App() {
         let chosenCheck = await validatePartRegistration(chosenUrl, part.role, model.landmarks);
 
         if (!chosenCheck.ok) {
-          showToast(`「${part.name}」检测到对齐偏差，正在自动二次校正...`);
+          showToast(t('toast.regenRetry', { name: partLabel }));
           const retryUrl = await runAttempt(
             buildRegistrationRetryInstruction(part.role, chosenCheck)
           );
@@ -616,14 +658,23 @@ export default function App() {
         });
         showToast(
           chosenCheck.ok
-            ? `「${part.name}」重绘并对齐校验通过`
-            : `「${part.name}」已更新（仍检测到轻微偏移，可再次点重绘）`
+            ? t('toast.regenOk', { name: partLabel })
+            : t('toast.regenWarn', { name: partLabel })
         );
       } catch (err: any) {
-        showToast(err?.message || '重绘部件失败');
+        showToast(err?.message || t('toast.regenFailed'));
       }
     },
-    [model.sourceImageUrl, model.landmarks, model.width, model.height, schedulePersistModelEdit, showToast]
+    [
+      getPartDisplayName,
+      model.sourceImageUrl,
+      model.landmarks,
+      model.width,
+      model.height,
+      schedulePersistModelEdit,
+      showToast,
+      t,
+    ]
   );
 
   const applyModelToStage = useCallback((nextModel: AvatarModel) => {
@@ -640,13 +691,15 @@ export default function App() {
     setIsExporting(true);
     try {
       await exportRigBundleZip(model);
-      showToast(`已导出「${model.name}」部件资产包 (.zip)`);
+      showToast(
+        t('toast.exportSuccess', { name: getPresetDisplayName(model.id, model.name) })
+      );
     } catch {
-      showToast('导出失败，请重试');
+      showToast(t('toast.exportFailed'));
     } finally {
       setIsExporting(false);
     }
-  }, [isExporting, model, showToast]);
+  }, [getPresetDisplayName, isExporting, model, showToast, t]);
 
   const handleExportHistoryRecord = useCallback(
     async (id: string) => {
@@ -655,18 +708,18 @@ export default function App() {
       try {
         const target = id === model.id ? model : await loadHistoryModel(id);
         if (!target) {
-          showToast('未找到该历史角色的数据');
+          showToast(t('toast.historyNotFound'));
           return;
         }
         await exportRigBundleZip(target);
-        showToast(`已导出「${target.name}」资产包 (.zip)`);
+        showToast(t('toast.exportHistorySuccess', { name: target.name }));
       } catch {
-        showToast('导出历史角色失败，请重试');
+        showToast(t('toast.exportHistoryFailed'));
       } finally {
         setExportingRecordId(null);
       }
     },
-    [exportingRecordId, model, showToast]
+    [exportingRecordId, model, showToast, t]
   );
 
   const handleExportAllHistory = useCallback(async () => {
@@ -675,17 +728,17 @@ export default function App() {
     try {
       const allModels = await loadAllHistoryModels();
       if (allModels.length === 0) {
-        showToast('当前没有可导出的历史角色记录');
+        showToast(t('toast.noHistoryToExport'));
         return;
       }
       await exportHistoryBackupZip(allModels);
-      showToast(`已打包导出全部 ${allModels.length} 个历史角色备份 (.zip)`);
+      showToast(t('toast.exportAllSuccess', { count: allModels.length }));
     } catch (err: any) {
-      showToast(err?.message || '批量导出失败，请重试');
+      showToast(err?.message || t('toast.exportAllFailed'));
     } finally {
       setIsExportingAll(false);
     }
-  }, [isExportingAll, showToast]);
+  }, [isExportingAll, showToast, t]);
 
   const handleImportFile = useCallback(
     async (file: File) => {
@@ -708,7 +761,9 @@ export default function App() {
           await refreshHistoryLists();
           applyModelToStage(imported);
           setHistoryOpen(false);
-          showToast(`已导入并保存「${imported.name}」（${imported.parts.length} 个部件）`);
+          showToast(
+            t('toast.importSingleSuccess', { name: imported.name, count: imported.parts.length })
+          );
           return;
         }
 
@@ -726,16 +781,19 @@ export default function App() {
           applyModelToStage(savedModels[0]);
           setHistoryOpen(false);
           showToast(
-            `已批量导入 ${savedModels.length} 个历史角色，当前载入「${savedModels[0].name}」`
+            t('toast.importBatchSuccess', {
+              count: savedModels.length,
+              name: savedModels[0].name,
+            })
           );
         }
       } catch (err: any) {
-        showToast(err?.message || '导入失败，请确认文件为 KomaRig .zip 资产包');
+        showToast(err?.message || t('toast.importFailed'));
       } finally {
         setIsImporting(false);
       }
     },
-    [applyModelToStage, isImporting, refreshHistoryLists, showToast]
+    [applyModelToStage, isImporting, refreshHistoryLists, showToast, t]
   );
 
   const handleModelCreated = useCallback(
@@ -759,9 +817,11 @@ export default function App() {
       } catch {
         // ignore storage failure
       }
-      showToast(`已载入并自动保存「${newModel.name}」（${newModel.parts.length} 个 Live2D 部件）`);
+      showToast(
+        t('toast.modelLoaded', { name: newModel.name, count: newModel.parts.length })
+      );
     },
-    [applyModelToStage, refreshHistoryLists, showToast]
+    [applyModelToStage, refreshHistoryLists, showToast, t]
   );
 
   const handleSelectHistoryRecord = useCallback(
@@ -774,20 +834,20 @@ export default function App() {
       try {
         const loaded = await loadHistoryModel(id);
         if (!loaded) {
-          showToast('该历史记录数据已失效');
+          showToast(t('toast.historyExpired'));
           await refreshHistoryLists();
           return;
         }
         applyModelToStage(loaded);
         setHistoryOpen(false);
-        showToast(`已切换到「${loaded.name}」`);
+        showToast(t('toast.switchedModel', { name: loaded.name }));
       } catch {
-        showToast('读取历史角色失败');
+        showToast(t('toast.loadHistoryFailed'));
       } finally {
         setLoadingRecordId(null);
       }
     },
-    [applyModelToStage, model.id, refreshHistoryLists, showToast]
+    [applyModelToStage, model.id, refreshHistoryLists, showToast, t]
   );
 
   const handleSelectPreset = useCallback(
@@ -795,9 +855,11 @@ export default function App() {
       const target = getBuiltinPresetById(presetId) || DEFAULT_PRESET_MODEL;
       applyModelToStage(target);
       setHistoryOpen(false);
-      showToast(`已切换到内置示例「${target.name}」`);
+      showToast(
+        t('toast.switchedPreset', { name: getPresetDisplayName(target.id, target.name) })
+      );
     },
-    [applyModelToStage, showToast]
+    [applyModelToStage, getPresetDisplayName, showToast, t]
   );
 
   const handleRenameHistoryRecord = useCallback(
@@ -808,12 +870,12 @@ export default function App() {
           setModel((m) => ({ ...m, name: nextName }));
         }
         await refreshHistoryLists();
-        showToast(`已重命名为「${nextName}」`);
+        showToast(t('toast.renamed', { name: nextName }));
       } catch {
-        showToast('重命名失败');
+        showToast(t('toast.renameFailed'));
       }
     },
-    [model.id, refreshHistoryLists, showToast]
+    [model.id, refreshHistoryLists, showToast, t]
   );
 
   const handleDeleteHistoryRecord = useCallback(
@@ -833,12 +895,12 @@ export default function App() {
             applyModelToStage(DEFAULT_PRESET_MODEL);
           }
         }
-        showToast('已删除该历史记录');
+        showToast(t('toast.deletedHistory'));
       } catch {
-        showToast('删除历史记录失败');
+        showToast(t('toast.deleteHistoryFailed'));
       }
     },
-    [applyModelToStage, model.id, refreshHistoryLists, showToast]
+    [applyModelToStage, model.id, refreshHistoryLists, showToast, t]
   );
 
   const handleClearAllHistory = useCallback(async () => {
@@ -848,11 +910,11 @@ export default function App() {
       if (!isBuiltinPresetId(model.id)) {
         applyModelToStage(DEFAULT_PRESET_MODEL);
       }
-      showToast('已清空所有自定义历史记录');
+      showToast(t('toast.clearedHistory'));
     } catch {
-      showToast('清空历史失败');
+      showToast(t('toast.clearHistoryFailed'));
     }
-  }, [applyModelToStage, model.id, refreshHistoryLists, showToast]);
+  }, [applyModelToStage, model.id, refreshHistoryLists, showToast, t]);
 
   const handleDraftSaved = useCallback(
     async (draft: { imageUrl: string; name: string; width: number; height: number }) => {
@@ -885,25 +947,27 @@ export default function App() {
         return;
       }
       if (!file.type.startsWith('image/')) {
-        showToast('请拖入 PNG / JPG / WebP 人物立绘，或 KomaRig .zip 资产包');
+        showToast(t('toast.invalidDropFile'));
         return;
       }
       if (file.size > 15 * 1024 * 1024) {
-        showToast('图片体积超过 15MB 上限，请压缩或裁剪后再上传');
+        showToast(t('toast.imageTooLarge'));
         return;
       }
 
       const resolvedName =
-        (file.name ? file.name.replace(/\.[^.]+$/, '') : '') || fallbackName || '剪贴板立绘';
+        (file.name ? file.name.replace(/\.[^.]+$/, '') : '') ||
+        fallbackName ||
+        t('toast.clipboardArt');
 
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('无法读取图片'));
+        reader.onerror = () => reject(new Error(t('toast.readImageFailed')));
         reader.readAsDataURL(file);
       }).catch(() => '');
       if (!dataUrl) {
-        showToast('读取图片失败，请重试');
+        showToast(t('toast.readImageFailed'));
         return;
       }
 
@@ -937,7 +1001,7 @@ export default function App() {
       setHistoryOpen(false);
       setCreatorOpen(true);
     },
-    [handleImportFile, refreshHistoryLists, showToast]
+    [handleImportFile, refreshHistoryLists, showToast, t]
   );
 
   // Global Ctrl+V / Cmd+V paste anywhere on the main stage to immediately replace illustration
@@ -959,7 +1023,7 @@ export default function App() {
           const file = item.getAsFile();
           if (file) {
             e.preventDefault();
-            handleQuickWorkspaceFile(file, '剪贴板立绘');
+            handleQuickWorkspaceFile(file, t('toast.clipboardArt'));
             return;
           }
         }
@@ -1006,14 +1070,17 @@ export default function App() {
   };
 
   const stageToggleButtons = [
-    { key: 'autoIdle' as const, label: '演出', icon: Sparkles },
-    { key: 'dragFollow' as const, label: '追踪', icon: MousePointer2 },
-    { key: 'autoBlink' as const, label: '眨眼', icon: Eye },
-    { key: 'autoBreath' as const, label: '呼吸', icon: Activity },
-    { key: 'physicsEnabled' as const, label: '物理', icon: Wind },
-    { key: 'showMesh' as const, label: '网格', icon: Grid3X3 },
-    { key: 'editLandmarks' as const, label: '校准', icon: Crosshair },
+    { key: 'autoIdle' as const, label: t('toggle.autoIdle'), icon: Sparkles },
+    { key: 'dragFollow' as const, label: t('toggle.dragFollow'), icon: MousePointer2 },
+    { key: 'autoBlink' as const, label: t('toggle.autoBlink'), icon: Eye },
+    { key: 'autoBreath' as const, label: t('toggle.autoBreath'), icon: Activity },
+    { key: 'physicsEnabled' as const, label: t('toggle.physicsEnabled'), icon: Wind },
+    { key: 'showMesh' as const, label: t('toggle.showMesh'), icon: Grid3X3 },
+    { key: 'editLandmarks' as const, label: t('toggle.editLandmarks'), icon: Crosshair },
   ];
+
+  const currentLocaleOption = LOCALE_OPTIONS.find((o) => o.id === locale) || LOCALE_OPTIONS[0];
+  const providerShortLabel = activeProvider === 'google' ? t('api.googleShort') : t('api.relayShort');
 
   return (
     <div
@@ -1030,23 +1097,23 @@ export default function App() {
             <ImagePlus className="w-7 h-7" />
           </div>
           <p className="text-base font-bold text-[#1A1917]">
-            松开即可更换立绘或导入资产包
+            {t('drag.title')}
           </p>
           <p className="text-xs text-[#4C4843]">
-            拖入 PNG / JPG / WebP 自动进入拆件工坊 · 拖入 .zip 资产包直接载入画板
+            {t('drag.subtitle')}
           </p>
         </div>
       )}
       {/* TOP FULL-WIDTH ATELIER COMMAND BAR */}
-      <header className="h-[54px] shrink-0 bg-white border-b border-[#E4DFD5] px-4 flex items-center justify-between gap-3 z-30">
+      <header className="h-[54px] shrink-0 bg-white border-b border-[#E4DFD5] px-3.5 flex items-center justify-between gap-2 z-30">
         {/* Left: Brand Identity & GitHub Open-Source Link */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 shrink-0">
             <div className="w-8 h-8 rounded-lg bg-[#254EDB] text-white flex items-center justify-center shadow-xs">
               <Sparkles className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
                 <h1 className="text-[14px] font-bold tracking-tight text-[#1A1917] leading-none">
                   KomaRig
                 </h1>
@@ -1054,8 +1121,8 @@ export default function App() {
                   ATELIER
                 </span>
               </div>
-              <p className="text-[10.5px] text-[#7A746C] leading-none mt-1">
-                AI 插画拆件与实时 2D 绑骨工作台
+              <p className="text-[10px] text-[#7A746C] leading-none mt-1 truncate max-w-[205px] hidden xl:block">
+                {t('app.tagline')}
               </p>
             </div>
           </div>
@@ -1066,8 +1133,8 @@ export default function App() {
             href="https://github.com/haskaomni/koma-rig"
             target="_blank"
             rel="noopener noreferrer"
-            title="前往 GitHub 查看 KomaRig 开源仓库"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#1A1917]/35 hover:bg-white hover:text-[#1A1917] px-2.5 py-1.5 text-[11.5px] font-medium text-[#4C4843] transition shrink-0"
+            title={t('app.githubTitle')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#1A1917]/35 hover:bg-white hover:text-[#1A1917] px-2 py-1.5 text-[11.5px] font-medium text-[#4C4843] transition shrink-0"
           >
             <svg
               viewBox="0 0 24 24"
@@ -1076,12 +1143,12 @@ export default function App() {
             >
               <path d="M12 0.5C5.37 0.5 0 5.87 0 12.5c0 5.3 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.295 24 17.8 24 12.5 24 5.87 18.627 0.5 12 0.5z" />
             </svg>
-            <span className="hidden sm:inline">GitHub</span>
+            <span className="hidden 2xl:inline">GitHub</span>
           </a>
         </div>
 
         {/* Center: Segmented Stage Controls & Backdrop Swatches */}
-        <div className="hidden lg:flex items-center gap-2.5">
+        <div className="hidden lg:flex items-center gap-2 shrink-0">
           <div className="inline-flex items-center rounded-lg border border-[#E2DDD3] bg-[#F6F4EE] p-0.5">
             {stageToggleButtons.map((btn) => {
               const Icon = btn.icon;
@@ -1091,7 +1158,7 @@ export default function App() {
                 <button
                   key={btn.key}
                   onClick={() => toggleSetting(btn.key)}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap transition cursor-pointer ${
                     active
                       ? isWarmToggle
                         ? 'bg-[#E85D2A] text-white shadow-xs'
@@ -1099,7 +1166,7 @@ export default function App() {
                       : 'text-[#5D5851] hover:text-[#1A1917] hover:bg-white/70'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
                   {btn.label}
                 </button>
               );
@@ -1108,16 +1175,18 @@ export default function App() {
 
           {/* Physical Backdrop Swatches */}
           <div
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DDD3] bg-[#F6F4EE] px-2.5 py-1"
-            title="切换画板背景"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DDD3] bg-[#F6F4EE] px-2 py-1 shrink-0"
+            title={t('stage.backdropTitle')}
           >
-            <span className="text-[10.5px] text-[#7A746C] mr-0.5">画板</span>
+            <span className="text-[10.5px] text-[#7A746C] mr-0.5 whitespace-nowrap">
+              {t('stage.backdropLabel')}
+            </span>
             {STAGE_SWATCHES.map((sw) => {
               const selected = settings.background === sw.id;
               return (
                 <button
                   key={sw.id}
-                  title={sw.label}
+                  title={getStageBgLabel(sw.id)}
                   onClick={() => setSettings((s) => ({ ...s, background: sw.id }))}
                   className={`w-4 h-4 rounded-full transition cursor-pointer ${
                     selected ? 'ring-2 ring-offset-1 ring-[#254EDB] scale-110' : 'hover:scale-105'
@@ -1132,11 +1201,59 @@ export default function App() {
           </div>
         </div>
 
-        {/* Right: Telemetry, History, Import/Export, Settings & Create CTA */}
+        {/* Right: Telemetry, Language Switcher, History, Import/Export, Settings & Create CTA */}
         <div className="flex items-center gap-1.5 shrink-0">
           <div className="hidden 2xl:flex items-center gap-1.5 rounded-md border border-[#E5E0D6] bg-[#FAF8F4] px-2 py-1 font-mono-num text-[11px] text-[#4C4843]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#1F8A5B]" />
             {fps} FPS
+          </div>
+
+          {/* Language Switcher (zh / en / ja) */}
+          <div className="relative" ref={langMenuRef}>
+            <button
+              type="button"
+              onClick={() => setLangMenuOpen((v) => !v)}
+              title={t('app.language')}
+              aria-label={t('app.language')}
+              data-testid="lang-switcher-btn"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium whitespace-nowrap transition cursor-pointer ${
+                langMenuOpen
+                  ? 'border-[#254EDB] bg-[#254EDB]/10 text-[#254EDB]'
+                  : 'border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#254EDB]/40 hover:text-[#254EDB] text-[#3B3834]'
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              <span>{currentLocaleOption.shortLabel}</span>
+            </button>
+            {langMenuOpen && (
+              <div
+                data-testid="lang-switcher-menu"
+                className="absolute right-0 mt-1.5 w-32 rounded-xl border border-[#DFD9CE] bg-white p-1 shadow-xl z-50"
+              >
+                {LOCALE_OPTIONS.map((opt) => {
+                  const active = opt.id === locale;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`lang-option-${opt.id}`}
+                      onClick={() => {
+                        setLocale(opt.id);
+                        setLangMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium transition cursor-pointer ${
+                        active
+                          ? 'bg-[#EEF2FD] text-[#254EDB] font-semibold'
+                          : 'text-[#3B3834] hover:bg-[#F5F2EB]'
+                      }`}
+                    >
+                      <span>{opt.nativeLabel}</span>
+                      {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <input
@@ -1153,17 +1270,17 @@ export default function App() {
 
           <button
             onClick={() => setHistoryOpen(true)}
-            title="查看本地历史记录（自动保存，刷新不丢失）"
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-medium transition cursor-pointer ${
+            title={t('header.historyTitle')}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11.5px] font-medium whitespace-nowrap transition cursor-pointer ${
               historyOpen
                 ? 'border-[#254EDB] bg-[#254EDB]/10 text-[#254EDB]'
                 : 'border-[#E2DDD3] bg-white hover:border-[#254EDB]/40 hover:text-[#254EDB] text-[#2A2825]'
             }`}
           >
-            <History className="w-3.5 h-3.5" />
-            <span>历史</span>
+            <History className="w-3.5 h-3.5 shrink-0" />
+            <span>{t('header.history')}</span>
             {historyRecords.length > 0 && (
-              <span className="rounded bg-[#254EDB]/12 px-1.5 py-0.2 font-mono-num text-[10px] font-semibold text-[#254EDB]">
+              <span className="rounded bg-[#254EDB]/12 px-1 py-0.2 font-mono-num text-[10px] font-semibold text-[#254EDB]">
                 {historyRecords.length}
               </span>
             )}
@@ -1172,41 +1289,41 @@ export default function App() {
           <button
             onClick={() => importInputRef.current?.click()}
             disabled={isImporting}
-            title="导入 KomaRig 资产包 (.zip) 或历史备份包 (.zip)"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DDD3] bg-white hover:border-[#254EDB]/40 hover:text-[#254EDB] px-2.5 py-1.5 text-[11.5px] font-medium text-[#2A2825] transition cursor-pointer disabled:opacity-50"
+            title={t('header.importTitle')}
+            className="inline-flex items-center gap-1 rounded-lg border border-[#E2DDD3] bg-white hover:border-[#254EDB]/40 hover:text-[#254EDB] px-2 py-1.5 text-[11.5px] font-medium text-[#2A2825] whitespace-nowrap transition cursor-pointer disabled:opacity-50"
           >
             {isImporting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             ) : (
-              <Upload className="w-3.5 h-3.5" />
+              <Upload className="w-3.5 h-3.5 shrink-0" />
             )}
-            导入
+            {t('header.import')}
           </button>
 
           <button
             onClick={handleExportZip}
             disabled={isExporting}
-            title="导出当前角色资产包 (.zip)"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DDD3] bg-white hover:border-[#1A1917]/30 px-2.5 py-1.5 text-[11.5px] font-medium text-[#2A2825] transition cursor-pointer disabled:opacity-50"
+            title={t('header.exportTitle')}
+            className="inline-flex items-center gap-1 rounded-lg border border-[#E2DDD3] bg-white hover:border-[#1A1917]/30 px-2 py-1.5 text-[11.5px] font-medium text-[#2A2825] whitespace-nowrap transition cursor-pointer disabled:opacity-50"
           >
             {isExporting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
             ) : (
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5 shrink-0" />
             )}
-            导出
+            {t('header.export')}
           </button>
 
           <button
             onClick={() => setSettingsOpen(true)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-medium transition cursor-pointer ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11.5px] font-medium whitespace-nowrap transition cursor-pointer ${
               hasApiKey
                 ? 'border-[#1F8A5B]/30 bg-[#1F8A5B]/8 text-[#166A45] hover:bg-[#1F8A5B]/15'
                 : 'border-[#E2DDD3] bg-white text-[#4C4843] hover:border-[#254EDB]/40 hover:text-[#254EDB]'
             }`}
           >
-            <KeyRound className="w-3.5 h-3.5" />
-            {hasApiKey ? `${PROVIDER_DEFAULTS[activeProvider]?.shortLabel || 'API'} 已连` : 'API 设置'}
+            <KeyRound className="w-3.5 h-3.5 shrink-0" />
+            {hasApiKey ? t('header.apiConnected', { provider: providerShortLabel }) : t('header.apiSettings')}
           </button>
 
           <button
@@ -1214,10 +1331,10 @@ export default function App() {
               setSelectedDraftForCreator(null);
               setCreatorOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-3 py-1.5 text-[12px] font-semibold text-white shadow-xs transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-2.5 py-1.5 text-[11.5px] font-semibold text-white whitespace-nowrap shadow-xs transition cursor-pointer"
           >
-            <ImagePlus className="w-3.5 h-3.5" />
-            更换立绘
+            <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+            {t('header.replaceArt')}
           </button>
         </div>
       </header>
@@ -1276,16 +1393,16 @@ export default function App() {
                     {recordMeta.width}×{recordMeta.height}
                   </span>
                 )}
-                <span className="text-[11px] text-white/80 hidden sm:inline">
-                  自动轮播表情与动作中
+                <span className="text-[11px] text-white/80 hidden sm:inline whitespace-nowrap">
+                  {t('rec.autoLooping')}
                 </span>
                 <button
                   type="button"
                   onClick={handleToggleRecording}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] px-2.5 py-0.5 text-[11px] font-semibold text-white transition cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] px-2.5 py-0.5 text-[11px] font-semibold text-white whitespace-nowrap transition cursor-pointer"
                 >
                   <Square className="w-2.5 h-2.5 fill-current" />
-                  结束并下载
+                  {t('rec.stopAndDownload')}
                 </button>
               </div>
             </div>
@@ -1300,15 +1417,15 @@ export default function App() {
                   : 'bg-white/75 border-[#E2DDD3] text-[#66615B]'
               }`}
             >
-              <span>左键拖拽: 视线跟随</span>
+              <span>{t('hud.dragLook')}</span>
               <span className="opacity-40">·</span>
-              <span>点击: 跳跃回弹</span>
+              <span>{t('hud.clickBounce')}</span>
               <span className="opacity-40">·</span>
-              <span>滚轮缩放</span>
+              <span>{t('hud.wheelZoom')}</span>
               <span className="opacity-40">·</span>
-              <span>拖入/粘贴图片换立绘</span>
+              <span>{t('hud.dropPaste')}</span>
             </div>
-            {settings.autoIdle && idleActLabel && (
+            {settings.autoIdle && idleActCombo && (
               <div
                 className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[10.5px] font-medium backdrop-blur-sm border transition-all ${
                   settings.background === 'ink'
@@ -1317,7 +1434,10 @@ export default function App() {
                 }`}
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-[#254EDB] animate-pulse" />
-                <span>自由演出 · {idleActLabel}</span>
+                <span>
+                  {t('hud.autoIdlePrefix')} · {getExprLabel(idleActCombo.expr)} ·{' '}
+                  {getMotionLabel(idleActCombo.motion)}
+                </span>
               </div>
             )}
           </div>
@@ -1328,8 +1448,8 @@ export default function App() {
               {/* Row 1: Expressions + View Reset */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1 flex-nowrap">
-                  <span className="text-[10px] font-semibold text-[#8C867D] w-7 shrink-0 whitespace-nowrap">
-                    表情
+                  <span className="text-[10px] font-semibold text-[#8C867D] min-w-[28px] shrink-0 whitespace-nowrap">
+                    {t('dock.expression')}
                   </span>
                   {EXPRESSION_PRESETS.map((expr) => {
                     const active = activeExpression === expr.id;
@@ -1337,13 +1457,13 @@ export default function App() {
                       <button
                         key={expr.id}
                         onClick={() => handleExpressionClick(expr.id)}
-                        className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
                           active
                             ? 'bg-[#254EDB] text-white shadow-xs'
                             : 'bg-[#F4F1EA] text-[#3B3834] hover:bg-[#E8E3D9]'
                         }`}
                       >
-                        {expr.label}
+                        {getExprLabel(expr.id)}
                       </button>
                     );
                   })}
@@ -1351,19 +1471,19 @@ export default function App() {
                 <div className="h-4 w-[1px] bg-[#E2DDD3] shrink-0" />
                 <button
                   onClick={() => setResetCameraTrigger((n) => n + 1)}
-                  title="重置画布视角"
+                  title={t('dock.resetViewTitle')}
                   className="inline-flex items-center gap-1 rounded-md border border-[#E2DDD3] bg-[#FAF8F4] hover:bg-[#EFECE4] px-2 py-0.5 text-[10.5px] font-medium text-[#4C4843] whitespace-nowrap transition cursor-pointer shrink-0"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  复位
+                  {t('dock.resetView')}
                 </button>
               </div>
 
               {/* Row 2: Motions + Video Recorder + Phase-2 MoCap Ready */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1 flex-nowrap">
-                  <span className="text-[10px] font-semibold text-[#8C867D] w-7 shrink-0 whitespace-nowrap">
-                    动作
+                  <span className="text-[10px] font-semibold text-[#8C867D] min-w-[28px] shrink-0 whitespace-nowrap">
+                    {t('dock.motion')}
                   </span>
                   {MOTION_PRESETS.map((m) => {
                     const active = activeMotion?.id === m.id;
@@ -1371,13 +1491,13 @@ export default function App() {
                       <button
                         key={m.id}
                         onClick={() => handleMotionClick(m.id)}
-                        className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
                           active
                             ? 'bg-[#E85D2A] text-white shadow-xs'
                             : 'bg-white border border-[#E2DDD3] text-[#3B3834] hover:border-[#E85D2A]/50 hover:text-[#E85D2A]'
                         }`}
                       >
-                        {m.label}
+                        {getMotionLabel(m.id)}
                       </button>
                     );
                   })}
@@ -1387,12 +1507,8 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleToggleRecording}
-                    title={
-                      isRecording
-                        ? '点击结束录制并自动下载视频'
-                        : '点击开始录制角色紧凑画幅视频（自动循环演示动作与表情）'
-                    }
-                    className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
+                    title={isRecording ? t('rec.stopTitle') : t('rec.startTitle')}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
                       isRecording
                         ? 'border-[#DC2626] bg-[#DC2626] hover:bg-[#B91C1C] text-white shadow-xs'
                         : 'border-[#DC2626]/35 bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C]'
@@ -1401,25 +1517,26 @@ export default function App() {
                     {isRecording ? (
                       <>
                         <Square className="w-2.5 h-2.5 fill-current" />
-                        结束 {String(Math.floor(recordElapsedSec / 60)).padStart(2, '0')}:
-                        {String(recordElapsedSec % 60).padStart(2, '0')}
+                        {t('rec.stop', {
+                          time: `${String(Math.floor(recordElapsedSec / 60)).padStart(2, '0')}:${String(
+                            recordElapsedSec % 60
+                          ).padStart(2, '0')}`,
+                        })}
                       </>
                     ) : (
                       <>
                         <Circle className="w-2.5 h-2.5 fill-[#DC2626] text-[#DC2626]" />
-                        录制视频
+                        {t('rec.start')}
                       </>
                     )}
                   </button>
                   <button
-                    onClick={() =>
-                      showToast('二期摄像头动捕总线 window.__NANO_LIVE2D_BUS__ 已就绪，后续接入 MediaPipe 即可实时驱动！')
-                    }
-                    title="二期摄像头动捕总线已就绪"
+                    onClick={() => showToast(t('dock.mocapToast'))}
+                    title={t('dock.mocapTitle')}
                     className="inline-flex items-center gap-1 rounded-md border border-[#0D9488]/30 bg-[#0D9488]/8 hover:bg-[#0D9488]/15 px-2 py-0.5 text-[10.5px] font-medium text-[#0F766E] whitespace-nowrap transition cursor-pointer shrink-0"
                   >
                     <Video className="w-3 h-3" />
-                    动捕
+                    {t('dock.mocap')}
                   </button>
                 </div>
               </div>
@@ -1431,7 +1548,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setToast(null)}
-              title="点击关闭提示"
+              title={t('hud.dismissToast')}
               className="absolute top-14 left-1/2 -translate-x-1/2 z-40 max-w-[460px] rounded-xl border border-[#1A1917]/15 bg-[#1A1917]/95 px-4 py-2 text-left text-xs font-medium text-white shadow-xl flex items-start gap-2 cursor-pointer hover:bg-[#1A1917]"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#FBBF24] shrink-0 mt-0.5" />

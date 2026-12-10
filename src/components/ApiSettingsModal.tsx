@@ -24,6 +24,7 @@ import {
   setStoredApiProfiles,
   testConnectionApi,
 } from '../services/api';
+import { useI18n } from '../i18n/I18nContext';
 
 interface ApiSettingsModalProps {
   open: boolean;
@@ -38,6 +39,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
   onClose,
   onKeySaved,
 }) => {
+  const { t } = useI18n();
   const [profiles, setProfiles] = useState<StoredApiProfiles>(() => getStoredApiProfiles());
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
@@ -66,7 +68,6 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
   if (!open) return null;
 
   const activeProvider: ApiProviderMode = profiles.activeProvider;
-  const meta = PROVIDER_DEFAULTS[activeProvider];
   const relayHasKey = Boolean(profiles.relay.apiKey.trim());
   const googleHasKey = Boolean(profiles.google.apiKey.trim());
 
@@ -85,8 +86,8 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
       const activeCfg = getActiveApiConfig(profiles);
       const res = await testConnectionApi(activeCfg);
       const modelSummary = res.layerModel
-        ? `拆层模型: ${res.layerModel} · 图像模型: ${res.imageModel}`
-        : `图像模型: ${res.imageModel}`;
+        ? t('api.testModelSummaryLayer', { layer: res.layerModel, image: res.imageModel })
+        : t('api.testModelSummaryImage', { image: res.imageModel });
       setTestResult({
         ok: true,
         msg: `${res.message} · ${modelSummary}`,
@@ -94,7 +95,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
     } catch (err: any) {
       setTestResult({
         ok: false,
-        msg: err?.message || '连接测试失败',
+        msg: err?.message || t('api.testFailed'),
       });
     } finally {
       setIsTesting(false);
@@ -127,9 +128,9 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
               <KeyRound className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#1A1917]">API 接入设置</h2>
+              <h2 className="text-sm font-bold text-[#1A1917]">{t('api.title')}</h2>
               <p className="text-[11px] text-[#7A746C]">
-                两套渠道的 Key 与模型独立保存、互不共用，可随时切换启用
+                {t('api.subtitle')}
               </p>
             </div>
           </div>
@@ -146,7 +147,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
           {/* 2 Independent Provider Cards */}
           <div>
             <label className="text-xs font-semibold text-[#1A1917] block mb-2">
-              选择当前启用的渠道（独立配置、互不覆盖）
+              {t('api.chooseChannel')}
             </label>
             <div className="grid grid-cols-2 gap-2.5">
               <button
@@ -167,7 +168,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                   <div className="flex items-center gap-1">
                     {relayHasKey && (
                       <span
-                        title="已填写中转站 Key"
+                        title={t('api.relayKeyFilled')}
                         className="w-2 h-2 rounded-full bg-[#1F8A5B]"
                       />
                     )}
@@ -178,13 +179,13 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                           : 'bg-[#F2EFE8] text-[#7A746C]'
                       }`}
                     >
-                      默认 · 兼容 OpenRouter
+                      {t('api.relayBadge')}
                     </span>
                   </div>
                 </div>
-                <div className="text-[13px] font-bold text-[#1A1917]">第三方中转</div>
+                <div className="text-[13px] font-bold text-[#1A1917]">{t('api.relayTitle')}</div>
                 <div className="text-[10.5px] text-[#6D675F] mt-0.5">
-                  VibeShell / OpenRouter / 通用中转站
+                  {t('api.relaySub')}
                 </div>
               </button>
 
@@ -206,7 +207,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                   <div className="flex items-center gap-1">
                     {googleHasKey && (
                       <span
-                        title="已填写 Google Key"
+                        title={t('api.googleKeyFilled')}
                         className="w-2 h-2 rounded-full bg-[#1F8A5B]"
                       />
                     )}
@@ -217,18 +218,18 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                           : 'bg-[#F2EFE8] text-[#7A746C]'
                       }`}
                     >
-                      官方直连
+                      {t('api.googleBadge')}
                     </span>
                   </div>
                 </div>
-                <div className="text-[13px] font-bold text-[#1A1917]">Google 官方</div>
+                <div className="text-[13px] font-bold text-[#1A1917]">{t('api.googleTitle')}</div>
                 <div className="text-[10.5px] text-[#6D675F] mt-0.5">
-                  Gemini Developer API (AI Studio)
+                  {t('api.googleSub')}
                 </div>
               </button>
             </div>
             <p className="text-[11px] text-[#6D675F] mt-2 bg-white border border-[#EAE5DC] rounded-lg px-3 py-2 leading-relaxed">
-              {meta.desc}
+              {activeProvider === 'relay' ? t('api.relayDesc') : t('api.googleDesc')}
             </p>
           </div>
 
@@ -239,11 +240,14 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label className="text-xs font-semibold text-[#1A1917]">
-                    中转站 Base URL
+                    {t('api.relayBaseUrl')}
                   </label>
                   <div className="flex items-center gap-1.5">
                     {RELAY_PRESETS.map((preset) => {
                       const active = profiles.relay.baseUrl.replace(/\/+$/, '') === preset.baseUrl;
+                      const presetLabel = preset.baseUrl.includes('vibeshell.ai')
+                        ? t('api.relayPresetDefault')
+                        : preset.label;
                       return (
                         <button
                           key={preset.baseUrl}
@@ -266,7 +270,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                               : 'border-[#DFD9CE] bg-[#FAF8F4] text-[#5D5851] hover:border-[#254EDB]/40'
                           }`}
                         >
-                          {preset.label}
+                          {presetLabel}
                         </button>
                       );
                     })}
@@ -285,11 +289,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                   className="w-full rounded-xl border border-[#DCD6C9] bg-[#FAF8F4] px-3.5 py-2.5 text-xs font-mono-num text-[#1A1917] placeholder:text-[#9E978D] focus:border-[#254EDB] focus:bg-white focus:outline-none"
                 />
                 <p className="text-[10.5px] text-[#7A746C]">
-                  兼容 <code className="text-[#254EDB]">/v1/images/edits</code>（原生多图层拆解）、
-                  <code className="text-[#254EDB]">/v1/images/generations</code> 与{' '}
-                  <code className="text-[#254EDB]">/v1/chat/completions</code>，支持{' '}
-                  <code className="text-[#1A1917]">https://vibeshell.ai/v1</code>、
-                  <code className="text-[#1A1917]">https://openrouter.ai/api/v1</code> 及任意 OpenRouter 兼容中转站。
+                  {t('api.relayUrlHelp')}
                 </p>
               </div>
 
@@ -297,7 +297,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label className="text-xs font-semibold text-[#1A1917]">
-                    中转站 / OpenRouter API Key
+                    {t('api.relayKeyLabel')}
                   </label>
                   <a
                     href={
@@ -310,8 +310,8 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                     className="inline-flex items-center gap-1 rounded-md border border-[#254EDB]/25 bg-[#254EDB]/8 hover:bg-[#254EDB]/15 px-2 py-0.5 text-[11px] font-semibold text-[#254EDB] transition"
                   >
                     {profiles.relay.baseUrl.includes('openrouter.ai')
-                      ? '获取 OpenRouter Key'
-                      : PROVIDER_DEFAULTS.relay.keyUrlLabel}
+                      ? t('api.getOpenRouterKey')
+                      : t('api.getVibeShellKey')}
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
@@ -326,7 +326,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                       relay: { ...p.relay, apiKey: e.target.value },
                     }))
                   }
-                  placeholder="sk-vs-... 或 sk-or-v1-..."
+                  placeholder={t('api.relayKeyPlaceholder')}
                   className="w-full rounded-xl border border-[#DCD6C9] bg-[#FAF8F4] px-3.5 py-2.5 text-xs font-mono-num text-[#1A1917] placeholder:text-[#9E978D] focus:border-[#254EDB] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -339,12 +339,13 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                   className="w-full py-1 flex items-center justify-between gap-2 text-xs font-semibold text-[#4C4843] hover:text-[#1A1917] transition cursor-pointer"
                 >
                   <span className="truncate text-left">
-                    中转站模型配置（拆层：
-                    {profiles.relay.layerModel ||
-                      (profiles.relay.baseUrl.includes('vibeshell.ai')
-                        ? 'google/nano-banana-3-layer-decomposition'
-                        : '回退图像模型')}
-                    ）
+                    {t('api.relayModelsToggle', {
+                      model:
+                        profiles.relay.layerModel ||
+                        (profiles.relay.baseUrl.includes('vibeshell.ai')
+                          ? 'google/nano-banana-3-layer-decomposition'
+                          : t('api.fallbackImageModel')),
+                    })}
                   </span>
                   {showAdvanced ? (
                     <ChevronUp className="w-4 h-4 shrink-0" />
@@ -356,9 +357,9 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                   <div className="mt-2 space-y-2.5">
                     <div className="space-y-1">
                       <label className="text-[11px] font-medium text-[#5D5851] flex items-center justify-between gap-2">
-                        <span>多图层拆解专用模型 ID（Layer Decomposition）</span>
+                        <span>{t('api.layerModelLabel')}</span>
                         <span className="text-[10px] text-[#8C867D] font-normal">
-                          可选 · 不支持时自动回退
+                          {t('api.layerModelOptional')}
                         </span>
                       </label>
                       <input
@@ -377,7 +378,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <label className="text-[11px] font-medium text-[#5D5851]">
-                          立绘生成 / 表情差分模型 ID
+                          {t('api.imageModelLabel')}
                         </label>
                         <input
                           type="text"
@@ -394,7 +395,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                       </div>
                       <div className="space-y-1">
                         <label className="text-[11px] font-medium text-[#5D5851]">
-                          锚点识别视觉模型 ID
+                          {t('api.visionModelLabel')}
                         </label>
                         <input
                           type="text"
@@ -420,13 +421,13 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label className="text-xs font-semibold text-[#1A1917]">
-                    Google 官方 Gemini API Key
+                    {t('api.googleKeyLabel')}
                   </label>
                   <div className="flex items-center gap-2">
                     {hasServerKey && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1F8A5B]">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        服务端已配置
+                        {t('api.serverConfigured')}
                       </span>
                     )}
                     <a
@@ -435,7 +436,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 rounded-md border border-[#254EDB]/25 bg-[#254EDB]/8 hover:bg-[#254EDB]/15 px-2 py-0.5 text-[11px] font-semibold text-[#254EDB] transition"
                     >
-                      {PROVIDER_DEFAULTS.google.keyUrlLabel}
+                      {t('api.getGoogleKey')}
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
@@ -451,7 +452,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                       google: { ...p.google, apiKey: e.target.value },
                     }))
                   }
-                  placeholder="AIzaSy...（与第三方中转 Key 独立保存）"
+                  placeholder={t('api.googleKeyPlaceholder')}
                   className="w-full rounded-xl border border-[#DCD6C9] bg-[#FAF8F4] px-3.5 py-2.5 text-xs font-mono-num text-[#1A1917] placeholder:text-[#9E978D] focus:border-[#254EDB] focus:bg-white focus:outline-none"
                 />
               </div>
@@ -463,14 +464,14 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                   onClick={() => setShowAdvanced((v) => !v)}
                   className="w-full py-1 flex items-center justify-between text-xs font-semibold text-[#4C4843] hover:text-[#1A1917] transition cursor-pointer"
                 >
-                  <span>Google 官方模型名称（当前：{profiles.google.imageModel}）</span>
+                  <span>{t('api.googleModelsToggle', { model: profiles.google.imageModel })}</span>
                   {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                 </button>
                 {showAdvanced && (
                   <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <label className="text-[11px] font-medium text-[#5D5851]">
-                        图像生成 / 拆件模型 ID
+                        {t('api.googleImageModelLabel')}
                       </label>
                       <input
                         type="text"
@@ -487,7 +488,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                     </div>
                     <div className="space-y-1">
                       <label className="text-[11px] font-medium text-[#5D5851]">
-                        锚点识别视觉模型 ID
+                        {t('api.visionModelLabel')}
                       </label>
                       <input
                         type="text"
@@ -510,7 +511,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
 
           <p className="text-[11px] text-[#7A746C] flex items-center gap-1.5 px-0.5">
             <ShieldCheck className="w-3.5 h-3.5 text-[#8C867D] shrink-0" />
-            第三方中转 Key 与 Google 官方 Key 在浏览器本地分槽位独立存储，切换渠道时不会互相覆盖或混用。
+            {t('api.storageNotice')}
           </p>
 
           {/* Connection Test Result (compact scrollable, never stretches modal) */}
@@ -534,7 +535,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                 {!testResult.ok && (
                   <button
                     type="button"
-                    title="复制错误信息"
+                    title={t('api.copyError')}
                     onClick={() => navigator.clipboard?.writeText(testResult.msg)}
                     className="p-1 rounded hover:bg-black/5 text-current opacity-70 hover:opacity-100 cursor-pointer"
                   >
@@ -543,7 +544,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                 )}
                 <button
                   type="button"
-                  title="关闭提示"
+                  title={t('api.closeAlert')}
                   onClick={() => setTestResult(null)}
                   className="p-1 rounded hover:bg-black/5 text-current opacity-70 hover:opacity-100 cursor-pointer"
                 >
@@ -567,7 +568,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
             ) : (
               <Plug className="w-3.5 h-3.5" />
             )}
-            测试当前渠道
+            {t('api.testBtn')}
           </button>
 
           <div className="flex items-center gap-2">
@@ -575,7 +576,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
               onClick={onClose}
               className="rounded-xl border border-[#DCD6C9] bg-white hover:bg-[#F2EFE8] px-4 py-2 text-xs font-medium text-[#4C4843] cursor-pointer"
             >
-              取消
+              {t('api.cancel')}
             </button>
             <button
               onClick={handleSave}
@@ -584,10 +585,10 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
               {savedToast ? (
                 <>
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  已保存
+                  {t('api.saved')}
                 </>
               ) : (
-                '保存并启用'
+                t('api.saveAndEnable')
               )}
             </button>
           </div>

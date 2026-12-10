@@ -18,6 +18,7 @@ import {
 import type { AvatarModel, HistoryRecordMeta, UploadDraftRecord } from '../types/rig';
 import { BUILTIN_PRESET_MODELS } from '../engine/defaultPreset';
 import { formatBytes } from '../services/historyStorage';
+import { useI18n } from '../i18n/I18nContext';
 
 interface HistoryDrawerProps {
   open: boolean;
@@ -44,20 +45,6 @@ interface HistoryDrawerProps {
   onOpenCreator: () => void;
 }
 
-function formatRelativeTime(ts: number): string {
-  if (!ts) return '';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 60) return '刚刚';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`;
-  const d = new Date(ts);
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const min = String(d.getMinutes()).padStart(2, '0');
-  return `${mm}-${dd} ${hh}:${min}`;
-}
-
 export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
   open,
   records,
@@ -82,6 +69,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
   onDeleteUploadDraft,
   onOpenCreator,
 }) => {
+  const { t, getPresetDisplayName, formatRelativeTime } = useI18n();
   const [query, setQuery] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
@@ -171,9 +159,9 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             <div className="w-12 h-12 rounded-xl bg-[#254EDB] text-white flex items-center justify-center shadow-sm">
               <FolderArchive className="w-6 h-6" />
             </div>
-            <p className="text-sm font-bold text-[#1A1917]">松开即可导入 KomaRig 资产包</p>
+            <p className="text-sm font-bold text-[#1A1917]">{t('history.dropTitle')}</p>
             <p className="text-xs text-[#4C4843]">
-              支持单个角色 _parts.zip 或批量历史备份 komarig_history_*.zip
+              {t('history.dropDesc')}
             </p>
           </div>
         )}
@@ -186,14 +174,14 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-[14px] font-bold text-[#1A1917] leading-tight flex items-center gap-2">
-                立绘历史记录
+                {t('history.title')}
                 <span className="rounded bg-[#F2EFE8] border border-[#E2DDD3] px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-[#5D5851]">
                   {records.length}
                 </span>
               </h2>
               <p className="text-[11px] text-[#7A746C] mt-0.5 truncate">
-                自动持久化到本地 · 刷新不丢失
-                {totalBytes > 0 ? ` · 占用 ${formatBytes(totalBytes)}` : ''}
+                {t('history.subtitle')}
+                {totalBytes > 0 ? t('history.usedSpace', { size: formatBytes(totalBytes) }) : ''}
               </p>
             </div>
           </div>
@@ -201,7 +189,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
           <button
             onClick={onClose}
             className="p-1.5 rounded-lg text-[#7A746C] hover:text-[#1A1917] hover:bg-[#EFECE4] transition cursor-pointer"
-            title="关闭历史记录"
+            title={t('history.closeTitle')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -224,43 +212,43 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={isImporting}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] disabled:opacity-50 px-3 py-2 text-[11.5px] font-semibold text-white shadow-xs transition cursor-pointer"
-            title="导入单个角色资产包 (.zip) 或全部历史备份包 (.zip)"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] disabled:opacity-50 px-3 py-2 text-[11.5px] font-semibold text-white shadow-xs transition cursor-pointer whitespace-nowrap"
+            title={t('history.importBtnTitle')}
           >
             {isImporting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Upload className="w-3.5 h-3.5" />
             )}
-            导入资产包
+            {t('history.importBtn')}
           </button>
 
           <button
             onClick={onExportCurrent}
             disabled={isExporting}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#DCD6C9] bg-white hover:border-[#1A1917]/30 disabled:opacity-50 px-3 py-2 text-[11.5px] font-medium text-[#2A2825] transition cursor-pointer"
-            title="导出当前画板上的角色 (.zip)"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#DCD6C9] bg-white hover:border-[#1A1917]/30 disabled:opacity-50 px-3 py-2 text-[11.5px] font-medium text-[#2A2825] transition cursor-pointer whitespace-nowrap"
+            title={t('history.exportCurrentTitle')}
           >
             {isExporting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Download className="w-3.5 h-3.5" />
             )}
-            导出当前
+            {t('history.exportCurrent')}
           </button>
 
           <button
             onClick={onExportAll}
             disabled={isExportingAll || records.length === 0}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#DCD6C9] bg-white hover:border-[#254EDB]/40 hover:text-[#254EDB] disabled:opacity-40 px-3 py-2 text-[11.5px] font-medium text-[#2A2825] transition cursor-pointer"
-            title="将全部历史角色打包导出为一个便携备份 (.zip)"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#DCD6C9] bg-white hover:border-[#254EDB]/40 hover:text-[#254EDB] disabled:opacity-40 px-3 py-2 text-[11.5px] font-medium text-[#2A2825] transition cursor-pointer whitespace-nowrap"
+            title={t('history.exportAllTitle')}
           >
             {isExportingAll ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Archive className="w-3.5 h-3.5" />
             )}
-            全部导出
+            {t('history.exportAll')}
           </button>
         </div>
 
@@ -273,7 +261,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索历史角色名称..."
+                placeholder={t('history.searchPlaceholder')}
                 className="w-full rounded-lg border border-[#DFD9CE] bg-white pl-8 pr-3 py-1.5 text-xs text-[#1A1917] placeholder:text-[#9E978D] focus:border-[#254EDB] focus:outline-none"
               />
             </div>
@@ -286,7 +274,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-semibold tracking-wider text-[#66615B]">
-                已保存的角色 ({filteredRecords.length})
+                {t('history.savedSection', { count: filteredRecords.length })}
               </span>
               {records.length > 0 && (
                 <button
@@ -297,7 +285,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                   className="inline-flex items-center gap-1 text-[11px] font-medium text-[#254EDB] hover:underline cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
-                  新建角色
+                  {t('history.newCharacter')}
                 </button>
               )}
             </div>
@@ -305,9 +293,9 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             {records.length === 0 ? (
               <div className="rounded-xl border border-dashed border-[#D7D1C5] bg-white/80 p-5 text-center">
                 <History className="w-8 h-8 text-[#C5BEB2] mx-auto mb-2" />
-                <p className="text-xs font-semibold text-[#2A2825]">还没有保存过的自定义角色</p>
+                <p className="text-xs font-semibold text-[#2A2825]">{t('history.emptyTitle')}</p>
                 <p className="text-[11px] text-[#7A746C] mt-1 leading-relaxed">
-                  你上传并拆解的角色、以及导入的 .zip 资产包都会自动保存在这里，刷新页面后会自动恢复。
+                  {t('history.emptyDesc')}
                 </p>
                 <div className="mt-3.5 flex items-center justify-center gap-2">
                   <button
@@ -318,20 +306,20 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                     className="inline-flex items-center gap-1 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-3 py-1.5 text-[11.5px] font-semibold text-white transition cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    上传 / 新建立绘
+                    {t('history.uploadOrCreate')}
                   </button>
                   <button
                     onClick={() => fileInputRef.current?.click()}
                     className="inline-flex items-center gap-1 rounded-lg border border-[#DCD6C9] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:text-[#254EDB] px-3 py-1.5 text-[11.5px] font-medium text-[#4C4843] transition cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    导入 .zip
+                    {t('rail.importZip')}
                   </button>
                 </div>
               </div>
             ) : filteredRecords.length === 0 ? (
               <div className="rounded-xl border border-[#E5E0D6] bg-white p-4 text-center text-xs text-[#7A746C]">
-                未找到匹配「{query}」的历史角色
+                {t('history.noMatch', { query })}
               </div>
             ) : (
               <div className="space-y-2">
@@ -395,14 +383,14 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                             <button
                               onClick={() => commitRename(rec.id)}
                               className="p-1 rounded bg-[#254EDB] text-white hover:bg-[#1D40BC] cursor-pointer"
-                              title="保存名称"
+                              title={t('history.saveName')}
                             >
                               <Check className="w-3 h-3" />
                             </button>
                             <button
                               onClick={() => setEditingId(null)}
                               className="p-1 rounded border border-[#DFD9CE] bg-white text-[#66615B] hover:text-[#1A1917] cursor-pointer"
-                              title="取消"
+                              title={t('history.cancel')}
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -417,7 +405,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                             </span>
                             {isActive && (
                               <span className="shrink-0 rounded bg-[#254EDB] px-1.5 py-0.5 text-[9.5px] font-semibold text-white leading-none">
-                                当前
+                                {t('rail.current')}
                               </span>
                             )}
                           </div>
@@ -434,12 +422,12 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                             }`}
                           >
                             {rec.sourceType === 'imported'
-                              ? '导入'
+                              ? t('history.sourceImported')
                               : rec.createdWith === 'nano-banana-3'
                               ? 'NB3'
-                              : '本地'}
+                              : t('rail.sourceLocal')}
                           </span>
-                          <span className="font-mono-num">{rec.partCount} 部件</span>
+                          <span className="font-mono-num">{t('rail.partsCount', { count: rec.partCount })}</span>
                           <span>·</span>
                           <span>{formatRelativeTime(rec.updatedAt || rec.createdAt)}</span>
                           {rec.sizeBytes > 0 && (
@@ -466,13 +454,13 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                                 }}
                                 className="rounded-md bg-[#E85D2A] hover:bg-[#C94B1D] px-2 py-1 text-[10.5px] font-semibold text-white transition cursor-pointer"
                               >
-                                确认删除
+                                {t('history.confirmDelete')}
                               </button>
                               <button
                                 onClick={() => setConfirmDeleteId(null)}
                                 className="rounded-md border border-[#DCD6C9] bg-white px-1.5 py-1 text-[10.5px] text-[#5D5851] hover:text-[#1A1917] cursor-pointer"
                               >
-                                取消
+                                {t('history.cancel')}
                               </button>
                             </div>
                           ) : (
@@ -480,7 +468,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                               <button
                                 onClick={() => onExportRecord(rec.id)}
                                 disabled={Boolean(exportingRecordId)}
-                                title="导出此角色资产包 (.zip)"
+                                title={t('history.exportItemTitle')}
                                 className="p-1.5 rounded-md text-[#5D5851] hover:text-[#254EDB] hover:bg-white transition cursor-pointer disabled:opacity-40"
                               >
                                 {isExportingItem ? (
@@ -491,14 +479,14 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                               </button>
                               <button
                                 onClick={(e) => startRename(rec, e)}
-                                title="重命名"
+                                title={t('history.renameTitle')}
                                 className="p-1.5 rounded-md text-[#5D5851] hover:text-[#1A1917] hover:bg-white transition cursor-pointer"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
                               <button
                                 onClick={() => setConfirmDeleteId(rec.id)}
-                                title="删除历史记录"
+                                title={t('history.deleteTitle')}
                                 className="p-1.5 rounded-md text-[#7A746C] hover:text-[#E85D2A] hover:bg-white transition cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -519,9 +507,9 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-semibold tracking-wider text-[#66615B]">
-                  最近上传的原图 ({uploadDrafts.length})
+                  {t('history.recentDrafts', { count: uploadDrafts.length })}
                 </span>
-                <span className="text-[10px] text-[#8C867D]">点击可重新拆件</span>
+                <span className="text-[10px] text-[#8C867D]">{t('history.clickToReDecompose')}</span>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {uploadDrafts.map((draft) => (
@@ -553,7 +541,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                         e.stopPropagation();
                         onDeleteUploadDraft(draft.id);
                       }}
-                      title="移除该原图记录"
+                      title={t('history.removeDraftTitle')}
                       className="opacity-0 group-hover:opacity-100 absolute top-1.5 right-1.5 p-1 rounded-md bg-white/90 border border-[#E2DDD3] text-[#7A746C] hover:text-[#E85D2A] shadow-xs transition cursor-pointer"
                     >
                       <X className="w-3 h-3" />
@@ -568,12 +556,13 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-semibold tracking-wider text-[#66615B]">
-                内置演示模型 ({BUILTIN_PRESET_MODELS.length})
+                {t('history.builtinSection', { count: BUILTIN_PRESET_MODELS.length })}
               </span>
             </div>
             <div className="space-y-2">
               {BUILTIN_PRESET_MODELS.map((preset) => {
                 const isPresetActive = activeModel.id === preset.id;
+                const presetLabel = getPresetDisplayName(preset.id, preset.name);
                 return (
                   <div
                     key={preset.id}
@@ -587,27 +576,27 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                     <div className="w-12 h-14 rounded-lg checker-thumb-light border border-[#DFD9CE] overflow-hidden shrink-0 flex items-center justify-center">
                       <img
                         src={preset.sourceImageUrl}
-                        alt={preset.name}
+                        alt={presetLabel}
                         className="w-full h-full object-contain"
                       />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="text-[12.5px] font-semibold text-[#1A1917] truncate">
-                          {preset.name}
+                          {presetLabel}
                         </span>
                         {isPresetActive && (
                           <span className="shrink-0 rounded bg-[#254EDB] px-1.5 py-0.5 text-[9.5px] font-semibold text-white leading-none">
-                            当前
+                            {t('rail.current')}
                           </span>
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 mt-1 text-[10.5px] text-[#7A746C]">
                         <span className="inline-flex items-center gap-0.5 rounded bg-[#254EDB]/10 px-1.5 py-0.2 text-[9.5px] font-medium text-[#254EDB]">
                           <Sparkles className="w-2.5 h-2.5" />
-                          内置示例
+                          {t('history.builtinBadge')}
                         </span>
-                        <span className="font-mono-num">{preset.parts.length} 部件</span>
+                        <span className="font-mono-num">{t('rail.partsCount', { count: preset.parts.length })}</span>
                       </div>
                     </div>
                   </div>
@@ -619,7 +608,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
 
         {/* Footer */}
         <div className="px-4 py-2.5 border-t border-[#E5E0D6] bg-white flex items-center justify-between gap-2 text-[11px] text-[#7A746C] shrink-0">
-          <span className="truncate">支持拖拽 .zip 资产包到此面板快速导入</span>
+          <span className="truncate">{t('history.footerHint')}</span>
           {records.length > 0 &&
             (confirmClearAll ? (
               <div className="flex items-center gap-1 shrink-0">
@@ -630,13 +619,13 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                   }}
                   className="rounded bg-[#E85D2A] hover:bg-[#C94B1D] px-2 py-0.5 text-[10.5px] font-semibold text-white cursor-pointer"
                 >
-                  确认清空
+                  {t('history.confirmClearAll')}
                 </button>
                 <button
                   onClick={() => setConfirmClearAll(false)}
                   className="rounded border border-[#DFD9CE] px-1.5 py-0.5 text-[10.5px] text-[#5D5851] cursor-pointer"
                 >
-                  取消
+                  {t('history.cancel')}
                 </button>
               </div>
             ) : (
@@ -644,7 +633,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                 onClick={() => setConfirmClearAll(true)}
                 className="shrink-0 text-[11px] text-[#8C867D] hover:text-[#E85D2A] transition cursor-pointer"
               >
-                清空历史
+                {t('history.clearAll')}
               </button>
             ))}
         </div>

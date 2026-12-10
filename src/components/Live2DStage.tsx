@@ -21,6 +21,8 @@ import {
   type RecordingResult,
   type RecordingStartInfo,
 } from '../utils/stageRecorder';
+import { useI18n } from '../i18n/I18nContext';
+import type { TranslationKey } from '../i18n/translations';
 
 export interface Live2DStageHandle {
   startRecording: () => RecordingStartInfo;
@@ -61,15 +63,15 @@ type LandmarkPinKey =
   | 'hairRootR'
   | 'bustCenter';
 
-const LANDMARK_PINS: Array<{ key: LandmarkPinKey; label: string; color: string }> = [
-  { key: 'headPivot', label: '颈部枢纽', color: '#e85d2a' },
-  { key: 'headCenter', label: '头部中心', color: '#254edb' },
-  { key: 'leftEye', label: '左眼', color: '#0d9488' },
-  { key: 'rightEye', label: '右眼', color: '#0d9488' },
-  { key: 'mouth', label: '嘴部', color: '#d97706' },
-  { key: 'hairRootL', label: '左发根', color: '#4f46e5' },
-  { key: 'hairRootR', label: '右发根', color: '#4f46e5' },
-  { key: 'bustCenter', label: '胸部物理点', color: '#be123c' },
+const LANDMARK_PINS: Array<{ key: LandmarkPinKey; labelKey: TranslationKey; color: string }> = [
+  { key: 'headPivot', labelKey: 'pin.headPivot', color: '#e85d2a' },
+  { key: 'headCenter', labelKey: 'pin.headCenter', color: '#254edb' },
+  { key: 'leftEye', labelKey: 'pin.leftEye', color: '#0d9488' },
+  { key: 'rightEye', labelKey: 'pin.rightEye', color: '#0d9488' },
+  { key: 'mouth', labelKey: 'pin.mouth', color: '#d97706' },
+  { key: 'hairRootL', labelKey: 'pin.hairRootL', color: '#4f46e5' },
+  { key: 'hairRootR', labelKey: 'pin.hairRootR', color: '#4f46e5' },
+  { key: 'bustCenter', labelKey: 'pin.bustCenter', color: '#be123c' },
 ];
 
 export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(function Live2DStage(
@@ -88,6 +90,9 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
   },
   ref
 ) {
+  const { t } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Live2DWebGLRenderer | null>(null);
@@ -123,7 +128,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
         const canvas = canvasRef.current;
         const renderer = rendererRef.current;
         if (!canvas || !renderer) {
-          throw new Error('WebGL 舞台尚未就绪，请稍后再试。');
+          throw new Error(tRef.current('stage.notReady'));
         }
         if (recorderRef.current) {
           return recorderRef.current.getInfo();
@@ -217,7 +222,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
       rendererRef.current = renderer;
       setWebglError(null);
     } catch (err: any) {
-      setWebglError(err?.message || 'WebGL 初始化失败');
+      setWebglError(err?.message || tRef.current('stage.webglInitFailed'));
       return;
     }
 
@@ -625,7 +630,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
       {webglError && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#f4f1ea]/85 backdrop-blur-sm p-6">
           <div className="max-w-md rounded-2xl border border-[#e85d2a]/35 bg-white p-5 text-center shadow-lg">
-            <p className="text-[#e85d2a] font-semibold mb-1">WebGL 渲染器初始化失败</p>
+            <p className="text-[#e85d2a] font-semibold mb-1">{t('stage.webglErrorTitle')}</p>
             <p className="text-xs text-[#66615b]">{webglError}</p>
           </div>
         </div>
@@ -634,8 +639,8 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
       {/* Interactive Landmark Calibration Pins */}
       {settings.editLandmarks && (
         <div className="absolute inset-0 pointer-events-none z-30">
-          <div className="absolute top-5 left-1/2 -translate-x-1/2 rounded-lg border border-[#254edb]/30 bg-white/95 px-4 py-1.5 text-xs font-medium text-[#1e3a8a] backdrop-blur-md shadow-md">
-            锚点校准模式：拖拽控制点对齐双眼、嘴部、颈部枢纽与发根位置
+          <div className="absolute top-5 left-1/2 -translate-x-1/2 rounded-lg border border-[#254edb]/30 bg-white/95 px-4 py-1.5 text-xs font-medium text-[#1e3a8a] backdrop-blur-md shadow-md whitespace-nowrap">
+            {t('stage.calibrateBanner')}
           </div>
           {LANDMARK_PINS.map((pin) => {
             const pt = getPinCoord(pin.key);
@@ -658,7 +663,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
                   style={{ backgroundColor: pin.color }}
                 />
                 <span className="absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap rounded bg-[#1a1917]/90 px-1.5 py-0.5 text-[10px] font-medium text-white shadow">
-                  {pin.label}
+                  {t(pin.labelKey)}
                 </span>
               </div>
             );

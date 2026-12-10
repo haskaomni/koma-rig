@@ -27,6 +27,8 @@ import {
   removeBackgroundApi,
 } from '../services/api';
 import { localSmartDecompose } from '../engine/localDecomposer';
+import { useI18n } from '../i18n/I18nContext';
+import type { TranslationKey } from '../i18n/translations';
 import {
   type HeadRoiCrop,
   buildHeadRoiCrop,
@@ -70,6 +72,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
   onDraftSaved,
   onImportBundleFile,
 }) => {
+  const { t, getPartDisplayName, getPresetDisplayName } = useI18n();
   const [tab, setTab] = useState<InputTab>('upload');
   const [prompt, setPrompt] = useState(CHARACTER_PROMPT_PRESETS[0].prompt);
   const [characterName, setCharacterName] = useState('');
@@ -155,23 +158,23 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
       const lower = file.name.toLowerCase();
       if ((lower.endsWith('.zip') || lower.endsWith('.json')) && onImportBundleFile) {
         onImportBundleFile(file).then(() => onClose()).catch((err: any) => {
-          setErrorMsg(err?.message || '导入资产包失败');
+          setErrorMsg(err?.message || t('creator.errImportFailed'));
         });
         return;
       }
       if (!file.type.startsWith('image/')) {
-        setErrorMsg('请上传 PNG、JPG、WebP 人物插画，或拖入 KomaRig .zip 资产包。');
+        setErrorMsg(t('creator.errInvalidImage'));
         return;
       }
       if (file.size > 15 * 1024 * 1024) {
-        setErrorMsg('图片体积超过 15MB 上限，请压缩或裁剪后再上传。');
+        setErrorMsg(t('toast.imageTooLarge'));
         return;
       }
       setErrorMsg(null);
       setCompletedModel(null);
       setStreamedParts([]);
       const resolvedName =
-        (file.name ? file.name.replace(/\.[^.]+$/, '') : '') || fallbackName || '剪贴板立绘';
+        (file.name ? file.name.replace(/\.[^.]+$/, '') : '') || fallbackName || t('toast.clipboardArt');
       const reader = new FileReader();
       reader.onload = () => {
         const dataUrl = String(reader.result);
@@ -188,7 +191,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
       };
       reader.readAsDataURL(file);
     },
-    [inspectImageMeta, onClose, onDraftSaved, onImportBundleFile]
+    [inspectImageMeta, onClose, onDraftSaved, onImportBundleFile, t]
   );
 
   // Support Ctrl+V / Cmd+V image paste anywhere while CreatorModal is open
@@ -204,7 +207,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
           if (file) {
             e.preventDefault();
             setTab('upload');
-            handleFile(file, '剪贴板立绘');
+            handleFile(file, t('toast.clipboardArt'));
             return;
           }
         }
@@ -238,11 +241,11 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
 
   const handleGenerateCharacter = async () => {
     if (!hasApiKey) {
-      setErrorMsg('使用 Nano Banana 3 生成角色立绘需要先配置 Gemini API Key。');
+      setErrorMsg(t('creator.errNeedKeyGen'));
       return;
     }
     if (!prompt.trim()) {
-      setErrorMsg('请输入人物角色描述提示词。');
+      setErrorMsg(t('creator.errNeedPrompt'));
       return;
     }
     setErrorMsg(null);
@@ -255,7 +258,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         aspectRatio,
         imageSize,
       });
-      const resolvedName = characterName.trim() || 'NanoBanana3 角色';
+      const resolvedName = characterName.trim() || t('creator.defaultNb3Name');
       setSourceImageUrl(res.imageUrl);
       if (!characterName) {
         setCharacterName(resolvedName);
@@ -269,7 +272,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         });
       });
     } catch (err: any) {
-      setErrorMsg(err?.message || '生成失败');
+      setErrorMsg(err?.message || t('creator.errGenFailed'));
     } finally {
       setIsGenerating(false);
     }
@@ -277,7 +280,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
 
   const handleStartDecompose = async () => {
     if (!sourceImageUrl) {
-      setErrorMsg('请先上传人物图片或使用 Nano Banana 3 生成角色立绘。');
+      setErrorMsg(t('creator.errNeedSource'));
       return;
     }
     setErrorMsg(null);
@@ -285,23 +288,23 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
     setStreamedParts([]);
     setCompletedModel(null);
 
-    const displayName = characterName.trim() || '自定义 Live2D 虚拟形象';
+    const displayName = characterName.trim() || t('creator.defaultCustomName');
 
     try {
       if (engineMode === 'local-smart') {
-        setProgress({ step: 1, total: 3, message: '正在分析图像轮廓与透明背景预处理...' });
+        setProgress({ step: 1, total: 3, message: t('creator.progLocal1') });
         await new Promise((r) => setTimeout(r, 180));
-        setProgress({ step: 2, total: 3, message: '正在按面部/头发/身体结构切分 Live2D 部件并绑定物理骨骼...' });
+        setProgress({ step: 2, total: 3, message: t('creator.progLocal2') });
         const model = await localSmartDecompose(sourceImageUrl, displayName);
         setStreamedParts(model.parts);
-        setProgress({ step: 3, total: 3, message: `本地智能拆件完成！共生成 ${model.parts.length} 个可动图层。` });
+        setProgress({ step: 3, total: 3, message: t('creator.progLocal3', { count: model.parts.length }) });
         setCompletedModel(model);
         onModelCreated?.(model);
         return;
       }
 
       if (!hasApiKey) {
-        throw new Error('所选的 Nano Banana 3 AI 拆件需要配置 Gemini API Key（或切换为「本地快速智能拆件」免 Key 体验）。');
+        throw new Error(t('creator.errNeedKeyDecompose'));
       }
 
       const controller = new AbortController();
@@ -314,7 +317,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         setProgress({
           step: 0,
           total: totalSteps,
-          message: '正在使用 Nano Banana 3 原生 Alpha 透明抠图预处理立绘...',
+          message: t('creator.progRemoveBg'),
         });
         const bgRes = await removeBackgroundApi(
           { imageUrl: sourceImageUrl, imageSize },
@@ -331,7 +334,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
       setProgress({
         step: 1,
         total: totalSteps,
-        message: '正在分析人物面部与骨骼锚点（双眼、嘴部、颈部、发根）...',
+        message: t('creator.progLandmarks'),
       });
 
       let detectedLandmarks: AvatarLandmarks | undefined;
@@ -348,7 +351,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
           setProgress({
             step: 1,
             total: totalSteps,
-            message: '检测到全身小头构图，正在构建 1:1 头部特写对齐区域并精修五官锚点...',
+            message: t('creator.progHeadRoi'),
           });
           headRoiCrop = await buildHeadRoiCrop(workingImage, lmRes.landmarks);
 
@@ -426,7 +429,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
             setProgress({
               step: ev.step,
               total: ev.totalSteps,
-              message: ev.message || '处理中...',
+              message: ev.message || t('creator.progProcessing'),
             });
           }
           if (ev.part) {
@@ -477,7 +480,11 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         setProgress({
           step: totalSteps,
           total: totalSteps,
-          message: `检测到「${part.name}」对齐偏差（${check.reason || '比例异常'}），正在自动校正重绘 (${retriedCount})...`,
+          message: t('creator.progRetrying', {
+            name: getPartDisplayName(part),
+            reason: check.reason || t('creator.progRatioAnomaly'),
+            n: retriedCount,
+          }),
         });
 
         try {
@@ -543,10 +550,10 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         total: totalSteps,
         message:
           warnedCount > 0
-            ? `拆件完成（${warnedCount} 个部件仍建议在图层栏手动点重绘）`
+            ? t('creator.progDoneWarn', { count: warnedCount })
             : retriedCount > 0
-            ? `拆件与自动对齐校正完成！共生成 ${verifiedParts.length} 个像素对齐图层。`
-            : `拆件与自动绑骨完成！共生成 ${verifiedParts.length} 个透明 RGBA Live2D 图层。`,
+            ? t('creator.progDoneRetried', { count: verifiedParts.length })
+            : t('creator.progDoneClean', { count: verifiedParts.length }),
       });
 
       const newModel: AvatarModel = {
@@ -567,9 +574,9 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
     } catch (err: any) {
       if (err?.name === 'AbortError') {
         setProgress(null);
-        setErrorMsg('已手动中止本次拆件任务。');
+        setErrorMsg(t('creator.errAborted'));
       } else {
-        setErrorMsg(err?.message || '拆件失败');
+        setErrorMsg(err?.message || t('creator.errDecomposeFailed'));
       }
     } finally {
       abortRef.current = null;
@@ -604,29 +611,29 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-[15px] font-bold text-[#1A1917] flex items-center gap-2">
-                Nano Banana 3 角色生成 &amp; Live2D 自动拆件工坊
+              <h2 className="text-[15px] font-bold text-[#1A1917] flex items-center gap-2 flex-wrap">
+                {t('creator.title')}
                 <span className="rounded bg-[#254EDB]/10 border border-[#254EDB]/20 px-2 py-0.5 text-[10px] font-mono-num font-semibold text-[#254EDB]">
                   nano-banana-3-layer-decomposition
                 </span>
               </h2>
               <p className="text-xs text-[#6D675F] mt-0.5">
-                上传本地人物插画或输入描述生成透明立绘，自动拆解为像素对齐的 RGBA 部件并绑定 Live2D 物理骨骼
+                {t('creator.subtitle')}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={onOpenSettings}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
                 hasApiKey
                   ? 'border-[#1F8A5B]/35 bg-[#1F8A5B]/10 text-[#166A45] hover:bg-[#1F8A5B]/15'
                   : 'border-[#E85D2A]/35 bg-[#E85D2A]/10 text-[#C2471B] hover:bg-[#E85D2A]/15'
               }`}
             >
               <KeyRound className="w-3.5 h-3.5" />
-              {hasApiKey ? 'API 渠道已就绪' : '配置 API 渠道 / Key'}
+              {hasApiKey ? t('creator.apiReady') : t('creator.configApi')}
             </button>
             <button
               onClick={handleCloseModal}
@@ -643,33 +650,33 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
           <div className="space-y-5">
             {/* Step 01 */}
             <div>
-              <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center justify-between mb-2.5 gap-2">
                 <span className="text-xs font-bold tracking-wider text-[#1A1917] flex items-center gap-1.5">
                   <span className="font-mono-num text-[#E85D2A]">01</span>
-                  选择人物立绘来源
+                  {t('creator.step1')}
                 </span>
-                <div className="inline-flex rounded-lg bg-[#EAE5DC] p-0.5">
+                <div className="inline-flex rounded-lg bg-[#EAE5DC] p-0.5 shrink-0">
                   <button
                     onClick={() => setTab('upload')}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
                       tab === 'upload'
                         ? 'bg-white text-[#1A1917] shadow-xs font-semibold'
                         : 'text-[#66615B] hover:text-[#1A1917]'
                     }`}
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    上传人物图片
+                    {t('creator.tabUpload')}
                   </button>
                   <button
                     onClick={() => setTab('generate')}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
                       tab === 'generate'
                         ? 'bg-white text-[#1A1917] shadow-xs font-semibold'
                         : 'text-[#66615B] hover:text-[#1A1917]'
                     }`}
                   >
                     <Wand2 className="w-3.5 h-3.5" />
-                    描述生成立绘
+                    {t('creator.tabGenerate')}
                   </button>
                 </div>
               </div>
@@ -696,19 +703,23 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                     <ImageIcon className="w-5 h-5" />
                   </div>
                   <p className="text-sm font-semibold text-[#1A1917]">
-                    拖拽人物立绘到这里、点击选择，或直接粘贴图片
+                    {t('creator.dropTitle')}
                   </p>
                   <p className="text-xs text-[#7A746C] mt-1 flex items-center justify-center gap-1.5 flex-wrap">
-                    <span>支持 PNG / JPG / WebP（也支持拖入 .zip 资产包），截图可按</span>
+                    <span>{t('creator.dropHint1')}</span>
                     <kbd className="inline-flex items-center gap-1 rounded border border-[#D7D1C5] bg-[#F5F2EB] px-1.5 py-0.5 font-mono-num text-[10.5px] font-semibold text-[#2A2825]">
                       <ClipboardPaste className="w-3 h-3 text-[#254EDB]" />
                       Ctrl+V / ⌘V
                     </kbd>
-                    <span>粘贴</span>
+                    {t('creator.dropHint2') && <span>{t('creator.dropHint2')}</span>}
                   </p>
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                     {BUILTIN_PRESET_MODELS.map((preset) => {
-                      const shortName = preset.name.replace(/\s*\([^)]*\)\s*$/, '');
+                      const shortName = getPresetDisplayName(
+                        preset.id,
+                        preset.name.replace(/\s*\([^)]*\)\s*$/, ''),
+                        true
+                      );
                       return (
                         <button
                           key={preset.id}
@@ -722,7 +733,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                           }}
                           className="rounded-lg border border-[#DCD6C9] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:text-[#254EDB] px-3 py-1 text-[11px] font-medium text-[#4C4843] transition cursor-pointer"
                         >
-                          载入示例：{shortName}
+                          {t('creator.loadDemo', { name: shortName })}
                         </button>
                       );
                     })}
@@ -731,25 +742,28 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
               ) : (
                 <div className="rounded-xl border border-[#E5E0D6] bg-white p-4 space-y-3">
                   <div className="flex flex-wrap gap-1.5">
-                    {CHARACTER_PROMPT_PRESETS.map((p) => (
-                      <button
-                        key={p.title}
-                        onClick={() => {
-                          setPrompt(p.prompt);
-                          setCharacterName(p.title);
-                        }}
-                        className="rounded-md border border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:bg-[#254EDB]/5 hover:text-[#254EDB] px-2.5 py-1 text-[11px] font-medium text-[#4C4843] transition cursor-pointer"
-                      >
-                        {p.title}
-                      </button>
-                    ))}
+                    {CHARACTER_PROMPT_PRESETS.map((p, idx) => {
+                      const title = t(`promptPreset.${idx}` as TranslationKey);
+                      return (
+                        <button
+                          key={p.title}
+                          onClick={() => {
+                            setPrompt(p.prompt);
+                            setCharacterName(title);
+                          }}
+                          className="rounded-md border border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:bg-[#254EDB]/5 hover:text-[#254EDB] px-2.5 py-1 text-[11px] font-medium text-[#4C4843] transition cursor-pointer"
+                        >
+                          {title}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <textarea
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
                     rows={4}
-                    placeholder="描述你想要的二次元 / Live2D 虚拟角色（发型、瞳色、服装、风格）..."
+                    placeholder={t('creator.promptPlaceholder')}
                     className="w-full rounded-lg border border-[#DFD9CE] bg-[#FAF8F4] px-3 py-2.5 text-xs leading-relaxed text-[#1A1917] placeholder:text-[#9E978D] focus:border-[#254EDB] focus:bg-white focus:outline-none resize-none"
                   />
 
@@ -760,16 +774,16 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                         onChange={(e) => setAspectRatio(e.target.value as '3:4' | '1:1')}
                         className="rounded-lg border border-[#DFD9CE] bg-[#FAF8F4] px-2.5 py-1.5 text-xs text-[#2A2825]"
                       >
-                        <option value="3:4">3:4 半身立绘</option>
-                        <option value="1:1">1:1 头像/胸像</option>
+                        <option value="3:4">{t('creator.ratio34')}</option>
+                        <option value="1:1">{t('creator.ratio11')}</option>
                       </select>
                       <select
                         value={imageSize}
                         onChange={(e) => setImageSize(e.target.value as '1K' | '2K')}
                         className="rounded-lg border border-[#DFD9CE] bg-[#FAF8F4] px-2.5 py-1.5 text-xs text-[#2A2825]"
                       >
-                        <option value="1K">1K 分辨率</option>
-                        <option value="2K">2K 高清</option>
+                        <option value="1K">{t('creator.size1k')}</option>
+                        <option value="2K">{t('creator.size2k')}</option>
                       </select>
                     </div>
 
@@ -781,12 +795,12 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                       {isGenerating ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          Nano Banana 3 生成中...
+                          {t('creator.generating')}
                         </>
                       ) : (
                         <>
                           <Sparkles className="w-3.5 h-3.5" />
-                          生成透明底立绘
+                          {t('creator.generateBtn')}
                         </>
                       )}
                     </button>
@@ -798,10 +812,10 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                 <div className="mt-2.5 rounded-xl border border-[#E5E0D6] bg-white px-3 py-2">
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-[11px] font-semibold text-[#5D5851]">
-                      最近上传的立绘（刷新自动保留）
+                      {t('creator.recentDrafts')}
                     </span>
                     <span className="text-[10px] text-[#8C867D] font-mono-num">
-                      {uploadDrafts.length} 张 · 点击快速载入
+                      {t('creator.recentDraftsCount', { count: uploadDrafts.length })}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 overflow-x-auto atelier-scroll pb-0.5">
@@ -849,7 +863,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                   type="text"
                   value={characterName}
                   onChange={(e) => setCharacterName(e.target.value)}
-                  placeholder="角色名称（可选）"
+                  placeholder={t('creator.charNamePlaceholder')}
                   className="flex-1 rounded-lg border border-[#DFD9CE] bg-white px-3 py-1.5 text-xs text-[#1A1917] placeholder:text-[#9E978D] focus:border-[#254EDB] focus:outline-none"
                 />
                 {sourceImageUrl && engineMode !== 'local-smart' && (
@@ -860,7 +874,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                       onChange={(e) => setRemoveBgFirst(e.target.checked)}
                       className="accent-[#254EDB] rounded"
                     />
-                    先用 NB3 透明抠图
+                    {t('creator.removeBgFirst')}
                   </label>
                 )}
               </div>
@@ -870,22 +884,22 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
             <div>
               <span className="text-xs font-bold tracking-wider text-[#1A1917] flex items-center gap-1.5 mb-2.5">
                 <span className="font-mono-num text-[#E85D2A]">02</span>
-                选择 Live2D 拆件模式
+                {t('creator.step2')}
               </span>
               <div className="grid grid-cols-1 gap-2">
                 {[
                   {
                     id: 'full-parts' as EngineMode,
-                    title: 'Nano Banana 3 自动拆件（12 层完整 Live2D）',
-                    badge: '推荐 · 并行 4 次',
-                    desc: '并行调用 nano-banana-3-layer-decomposition 一次拆出全身结构（后发/双马尾/身体/前刘海）与 1:1 头部精细五官（纯净脸基/左右眼/眉毛/嘴）+ 闭眼/张嘴差分，自动像素对齐校验。',
+                    title: t('creator.modeFullTitle'),
+                    badge: t('creator.modeFullBadge'),
+                    desc: t('creator.modeFullDesc'),
                     needsKey: true,
                   },
                   {
                     id: 'local-smart' as EngineMode,
-                    title: '本地轮廓快速拆件（免 API Key 基础预览）',
-                    badge: '免 API Key',
-                    desc: '自动识别人物轮廓与颈部位置，拆分为头/身体/左右侧发并绑定物理摆动（不做假眼/假嘴贴图，避免错位；精细眨眼与口型拆件请用 Nano Banana 3）。',
+                    title: t('creator.modeLocalTitle'),
+                    badge: t('creator.modeLocalBadge'),
+                    desc: t('creator.modeLocalDesc'),
                     needsKey: false,
                   },
                 ].map((opt) => {
@@ -931,7 +945,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                 <div className="flex items-center gap-0.5 shrink-0">
                   <button
                     type="button"
-                    title={copiedError ? '已复制' : '复制错误详情'}
+                    title={copiedError ? t('creator.copied') : t('creator.copyError')}
                     onClick={() => {
                       navigator.clipboard?.writeText(errorMsg);
                       setCopiedError(true);
@@ -943,7 +957,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    title="关闭提示"
+                    title={t('api.closeAlert')}
                     onClick={() => setErrorMsg(null)}
                     className="p-1 rounded hover:bg-[#E85D2A]/15 text-[#9A3412] cursor-pointer"
                   >
@@ -959,8 +973,8 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold text-[#1A1917]">
                 {streamedParts.length > 0
-                  ? `已拆解 Live2D 透明部件 (${streamedParts.length})`
-                  : '源角色立绘预览'}
+                  ? t('creator.decomposedParts', { count: streamedParts.length })
+                  : t('creator.sourcePreview')}
               </span>
               {progress && (
                 <span className="text-[11px] font-mono-num font-semibold text-[#254EDB]">
@@ -992,7 +1006,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                     <CheckCircle2 className="w-3.5 h-3.5 text-[#254EDB] shrink-0" />
                   )}
                   <span className="truncate font-medium">
-                    {errorMsg && !isDecomposing ? '拆件已中断，请查看左侧错误提示' : progress.message}
+                    {errorMsg && !isDecomposing ? t('creator.abortedBanner') : progress.message}
                   </span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-[#DCE4F9] mt-2 overflow-hidden">
@@ -1010,34 +1024,37 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
 
             {streamedParts.length > 0 ? (
               <div className="flex-1 overflow-y-auto atelier-scroll grid grid-cols-3 gap-2.5 pr-1">
-                {streamedParts.map((part) => (
-                  <div
-                    key={part.id}
-                    className="rounded-lg border border-[#E5E0D6] bg-[#FAF8F4] overflow-hidden flex flex-col"
-                  >
-                    <div className="aspect-[3/4] checker-thumb-light flex items-center justify-center p-1">
-                      <img
-                        src={part.imageUrl}
-                        alt={part.name}
-                        className="w-full h-full object-contain"
-                      />
+                {streamedParts.map((part) => {
+                  const partLabel = getPartDisplayName(part);
+                  return (
+                    <div
+                      key={part.id}
+                      className="rounded-lg border border-[#E5E0D6] bg-[#FAF8F4] overflow-hidden flex flex-col"
+                    >
+                      <div className="aspect-[3/4] checker-thumb-light flex items-center justify-center p-1">
+                        <img
+                          src={part.imageUrl}
+                          alt={partLabel}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div className="px-2 py-1.5 border-t border-[#E8E3D9] bg-white flex items-center justify-between">
+                        <span className="text-[11px] font-medium text-[#1A1917] truncate">
+                          {partLabel}
+                        </span>
+                        <span className="text-[9.5px] font-mono-num text-[#7A746C]">
+                          Z{part.zIndex}
+                        </span>
+                      </div>
                     </div>
-                    <div className="px-2 py-1.5 border-t border-[#E8E3D9] bg-white flex items-center justify-between">
-                      <span className="text-[11px] font-medium text-[#1A1917] truncate">
-                        {part.name}
-                      </span>
-                      <span className="text-[9.5px] font-mono-num text-[#7A746C]">
-                        Z{part.zIndex}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : sourceImageUrl ? (
               <div className="flex-1 checker-thumb-light rounded-lg border border-[#E5E0D6] flex items-center justify-center p-3 min-h-[300px]">
                 <img
                   src={sourceImageUrl}
-                  alt="源角色立绘"
+                  alt={t('creator.sourcePreview')}
                   className="max-h-[400px] max-w-full object-contain rounded"
                 />
               </div>
@@ -1045,9 +1062,9 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
               <div className="flex-1 rounded-lg border border-dashed border-[#DCD6C9] bg-[#FAF8F4] flex flex-col items-center justify-center text-center p-6 min-h-[300px]">
                 <Layers className="w-9 h-9 text-[#BFB8AA] mb-2.5" />
                 <p className="text-xs text-[#7A746C] leading-relaxed">
-                  上传插画或点击「生成透明底立绘」后，
+                  {t('creator.emptyPreviewLine1')}
                   <br />
-                  这里会实时预览原图与 Nano Banana 3 拆出的各个透明部件
+                  {t('creator.emptyPreviewLine2')}
                 </p>
               </div>
             )}
@@ -1058,10 +1075,10 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         <div className="px-6 py-3.5 border-t border-[#E5E0D6] bg-white flex items-center justify-between gap-3 shrink-0">
           <span className="text-[11px] text-[#7A746C] hidden sm:inline">
             {isDecomposing
-              ? '正在流式拆解透明部件，可随时点击右侧「停止」中止任务'
+              ? t('creator.footerStreaming')
               : completedModel
-              ? `已就绪：共 ${completedModel.parts.length} 个 Live2D 部件图层`
-              : '选择立绘与拆件模式后点击右侧按钮开始'}
+              ? t('creator.footerReady', { count: completedModel.parts.length })
+              : t('creator.footerIdle')}
           </span>
 
           <div className="flex items-center gap-2.5 ml-auto">
@@ -1072,7 +1089,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#E85D2A]/40 bg-[#E85D2A]/10 hover:bg-[#E85D2A]/20 px-4 py-2.5 text-xs font-semibold text-[#C2471B] transition cursor-pointer"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
-                停止
+                {t('creator.stop')}
               </button>
             )}
 
@@ -1084,12 +1101,12 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
               {isDecomposing ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  正在拆件与自动绑骨...
+                  {t('creator.decomposing')}
                 </>
               ) : (
                 <>
                   <Layers className="w-3.5 h-3.5" />
-                  一键拆分成 Live2D 虚拟形象
+                  {t('creator.startDecompose')}
                 </>
               )}
             </button>
@@ -1102,7 +1119,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#254EDB] hover:bg-[#1D40BC] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition cursor-pointer"
               >
-                载入画板
+                {t('creator.loadToStage')}
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}

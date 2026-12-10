@@ -19,6 +19,7 @@ import {
 import type { AvatarModel, HistoryRecordMeta, RigPart } from '../types/rig';
 import { PART_ROLE_META } from '../engine/presets';
 import { BUILTIN_PRESET_MODELS } from '../engine/defaultPreset';
+import { useI18n } from '../i18n/I18nContext';
 
 interface PartsLayerRailProps {
   model: AvatarModel;
@@ -53,9 +54,12 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
   onOpenHistory,
   onQuickImport,
 }) => {
+  const { t, getPartDisplayName, getPresetDisplayName } = useI18n();
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
   const [showSourcePreview, setShowSourcePreview] = useState(false);
   const [showQuickSwitcher, setShowQuickSwitcher] = useState(false);
+
+  const displayModelName = getPresetDisplayName(model.id, model.name);
 
   const sortedPartsDesc = [...model.parts].sort((a, b) => b.zIndex - a.zIndex);
   const visibleCount = model.parts.filter((p) => p.visible).length;
@@ -99,29 +103,29 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
           <button
             type="button"
             onClick={() => setShowSourcePreview((v) => !v)}
-            title="点击查看 / 收起原图参考"
+            title={t('rail.sourcePreviewTitle')}
             className="w-10 h-12 rounded-lg checker-thumb-light border border-[#DFD9CE] hover:border-[#254EDB]/60 overflow-hidden shrink-0 flex items-center justify-center transition cursor-pointer"
           >
             <img
               src={model.sourceImageUrl}
-              alt={model.name}
+              alt={displayModelName}
               className="w-full h-full object-contain"
             />
           </button>
 
           <div className="flex-1 min-w-0">
-            <div className="text-[12.5px] font-bold text-[#1A1917] truncate" title={model.name}>
-              {model.name}
+            <div className="text-[12.5px] font-bold text-[#1A1917] truncate" title={displayModelName}>
+              {displayModelName}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-[#7A746C]">
-              <span className="font-mono-num">{model.parts.length} 层 RGBA</span>
+              <span className="font-mono-num">{t('rail.layersRgba', { count: model.parts.length })}</span>
               <span>·</span>
               <span className="text-[#254EDB] font-medium">
                 {model.createdWith === 'nano-banana-3'
                   ? 'NB3'
                   : model.createdWith === 'preset'
-                  ? '预设'
-                  : '本地'}
+                  ? t('rail.sourcePreset')
+                  : t('rail.sourceLocal')}
               </span>
             </div>
           </div>
@@ -129,7 +133,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
           <button
             type="button"
             onClick={() => setShowSourcePreview((v) => !v)}
-            title="原图参考预览"
+            title={t('rail.sourcePreviewBtn')}
             className={`p-1.5 rounded-md border text-xs transition cursor-pointer shrink-0 ${
               showSourcePreview
                 ? 'border-[#254EDB]/35 bg-[#254EDB]/10 text-[#254EDB]'
@@ -145,23 +149,23 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
           <button
             type="button"
             onClick={onOpenCreator}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-2.5 py-1.5 text-[11.5px] font-semibold text-white shadow-xs transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-2.5 py-1.5 text-[11.5px] font-semibold text-white shadow-xs transition cursor-pointer whitespace-nowrap"
           >
             <ImagePlus className="w-3.5 h-3.5 shrink-0" />
-            更换立绘
+            {t('rail.replaceArt')}
           </button>
 
           <button
             type="button"
             onClick={() => setShowQuickSwitcher((v) => !v)}
-            className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11.5px] font-medium transition cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11.5px] font-medium transition cursor-pointer whitespace-nowrap ${
               showQuickSwitcher
                 ? 'border-[#254EDB] bg-[#EEF2FD] text-[#254EDB]'
                 : 'border-[#DFD9CE] bg-[#FAF8F4] hover:border-[#254EDB]/40 hover:text-[#254EDB] text-[#3B3834]'
             }`}
           >
             <ArrowLeftRight className="w-3 h-3 shrink-0" />
-            <span>切换</span>
+            <span>{t('rail.switch')}</span>
             <span className="font-mono-num text-[10px] opacity-75">({totalAvailableModels})</span>
           </button>
         </div>
@@ -209,12 +213,12 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
                       {rec.name}
                     </div>
                     <div className="text-[9.5px] text-[#7A746C] font-mono-num">
-                      {rec.partCount} 部件
+                      {t('rail.partsCount', { count: rec.partCount })}
                     </div>
                   </div>
                   {active && (
                     <span className="shrink-0 rounded bg-[#254EDB] px-1.5 py-0.5 text-[9px] font-semibold text-white leading-none">
-                      当前
+                      {t('rail.current')}
                     </span>
                   )}
                 </button>
@@ -224,6 +228,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
             {/* Built-in Preset Options */}
             {BUILTIN_PRESET_MODELS.map((preset) => {
               const active = model.id === preset.id;
+              const presetLabel = getPresetDisplayName(preset.id, preset.name);
               return (
                 <button
                   key={preset.id}
@@ -241,22 +246,22 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
                   <div className="w-7 h-9 rounded checker-thumb-light border border-[#DFD9CE] overflow-hidden shrink-0 flex items-center justify-center">
                     <img
                       src={preset.sourceImageUrl}
-                      alt={preset.name}
+                      alt={presetLabel}
                       className="w-full h-full object-contain"
                     />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="text-[11px] font-semibold text-[#1A1917] truncate">
-                      {preset.name}
+                      {presetLabel}
                     </div>
                     <div className="flex items-center gap-1 text-[9.5px] text-[#254EDB]">
                       <Sparkles className="w-2.5 h-2.5" />
-                      内置示例 · {preset.parts.length} 层
+                      {t('rail.builtinDemo', { count: preset.parts.length })}
                     </div>
                   </div>
                   {active && (
                     <span className="shrink-0 rounded bg-[#254EDB] px-1.5 py-0.5 text-[9px] font-semibold text-white leading-none">
-                      当前
+                      {t('rail.current')}
                     </span>
                   )}
                 </button>
@@ -274,7 +279,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
               className="flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-[#DCD6C9] bg-white hover:border-[#254EDB]/40 hover:text-[#254EDB] py-1 text-[10.5px] font-medium text-[#4C4843] transition cursor-pointer"
             >
               <Upload className="w-3 h-3" />
-              导入 .zip
+              {t('rail.importZip')}
             </button>
             <button
               type="button"
@@ -285,7 +290,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
               className="flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-[#DCD6C9] bg-white hover:border-[#254EDB]/40 hover:text-[#254EDB] py-1 text-[10.5px] font-medium text-[#4C4843] transition cursor-pointer"
             >
               <History className="w-3 h-3" />
-              管理历史
+              {t('rail.manageHistory')}
             </button>
           </div>
         </div>
@@ -296,19 +301,19 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
         <div className="p-3 border-b border-[#E4DFD5] bg-[#F2EFE8]">
           <div className="flex items-center justify-between mb-1.5">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-[#66615B]">
-              拆解前原图参考
+              {t('rail.sourceRefHeading')}
             </span>
             <button
               onClick={() => setShowSourcePreview(false)}
               className="text-[10px] font-medium text-[#7A746C] hover:text-[#1A1917] cursor-pointer"
             >
-              收起
+              {t('rail.collapse')}
             </button>
           </div>
           <div className="h-36 rounded-lg border border-[#DDD7CB] checker-thumb-light flex items-center justify-center p-1.5 overflow-hidden">
             <img
               src={model.sourceImageUrl}
-              alt={model.name}
+              alt={displayModelName}
               className="max-h-full max-w-full object-contain"
             />
           </div>
@@ -319,10 +324,10 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
       <div className="px-3.5 py-2 border-b border-[#E4DFD5] bg-[#FAF8F4] flex items-center justify-between">
         <div className="flex items-center gap-1.5 min-w-0">
           <Layers className="w-3.5 h-3.5 text-[#254EDB] shrink-0" />
-          <span className="text-[11px] font-semibold text-[#3B3834]">部件图层栈</span>
+          <span className="text-[11px] font-semibold text-[#3B3834]">{t('rail.layerStack')}</span>
         </div>
         <span className="text-[10px] text-[#7A746C] font-mono-num">
-          {visibleCount}/{model.parts.length} 可见
+          {t('rail.visibleCount', { visible: visibleCount, total: model.parts.length })}
         </span>
       </div>
 
@@ -332,6 +337,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
           const meta = PART_ROLE_META[part.role];
           const isHighlighted = highlightedPartId === part.id;
           const isRegen = regeneratingId === part.id;
+          const partLabel = getPartDisplayName(part);
 
           return (
             <div
@@ -348,7 +354,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
               <div className="w-8 h-9 rounded-md checker-thumb-light border border-[#DFD9CE] overflow-hidden shrink-0 flex items-center justify-center">
                 <img
                   src={part.imageUrl}
-                  alt={part.name}
+                  alt={partLabel}
                   className="w-full h-full object-contain"
                   loading="lazy"
                 />
@@ -362,11 +368,11 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
                     style={{ backgroundColor: meta?.color || '#254EDB' }}
                   />
                   <span className="text-[12px] font-medium text-[#1A1917] truncate">
-                    {part.name}
+                    {partLabel}
                   </span>
                   {part.alignmentWarning && (
                     <span
-                      title={`对齐异常：${part.alignmentWarning}（悬停点击右侧重绘按钮可校正）`}
+                      title={t('rail.alignWarning', { reason: part.alignmentWarning })}
                       className="inline-flex items-center text-[#D97706] shrink-0"
                     >
                       <AlertTriangle className="w-3 h-3" />
@@ -390,8 +396,8 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
                     {part.source === 'nano-banana-3'
                       ? 'NB3'
                       : part.source === 'preset'
-                      ? '预拆'
-                      : '本地'}
+                      ? t('rail.sourcePresetPart')
+                      : t('rail.sourceLocal')}
                   </span>
                 </div>
               </div>
@@ -404,14 +410,14 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
               >
                 <div className="hidden group-hover:flex items-center gap-0.5">
                   <button
-                    title="上移图层"
+                    title={t('rail.moveUp')}
                     onClick={() => onMovePartZ(part.id, 'up')}
                     className="p-1 rounded hover:bg-white text-[#5D5851] hover:text-[#1A1917] transition cursor-pointer"
                   >
                     <ChevronUp className="w-3.5 h-3.5" />
                   </button>
                   <button
-                    title="下移图层"
+                    title={t('rail.moveDown')}
                     onClick={() => onMovePartZ(part.id, 'down')}
                     className="p-1 rounded hover:bg-white text-[#5D5851] hover:text-[#1A1917] transition cursor-pointer"
                   >
@@ -419,7 +425,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
                   </button>
                   {hasApiKey && (
                     <button
-                      title="用 Nano Banana 3 重绘此部件"
+                      title={t('rail.regenerate')}
                       onClick={() => handleRegen(part)}
                       disabled={Boolean(regeneratingId)}
                       className="p-1 rounded hover:bg-white text-[#5D5851] hover:text-[#254EDB] transition cursor-pointer disabled:opacity-40"
@@ -432,7 +438,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
                     </button>
                   )}
                   <button
-                    title="下载单部件透明 PNG"
+                    title={t('rail.downloadPng')}
                     onClick={() => handleDownloadPart(part)}
                     className="p-1 rounded hover:bg-white text-[#5D5851] hover:text-[#1A1917] transition cursor-pointer"
                   >
@@ -441,7 +447,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
                 </div>
 
                 <button
-                  title={part.visible ? '隐藏图层' : '显示图层'}
+                  title={part.visible ? t('rail.hideLayer') : t('rail.showLayer')}
                   onClick={() => onTogglePartVisible(part.id)}
                   className="p-1 rounded hover:bg-white text-[#4C4843] hover:text-[#254EDB] transition cursor-pointer"
                 >
