@@ -15,6 +15,7 @@ import {
   History,
   Sparkles,
   AlertTriangle,
+  X,
 } from 'lucide-react';
 import type { AvatarModel, HistoryRecordMeta, RigPart } from '../types/rig';
 import { PART_ROLE_META } from '../engine/presets';
@@ -36,6 +37,8 @@ interface PartsLayerRailProps {
   onSelectPreset: (presetId: string) => void;
   onOpenHistory: () => void;
   onQuickImport: () => void;
+  className?: string;
+  onClose?: () => void;
 }
 
 export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
@@ -53,6 +56,8 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
   onSelectPreset,
   onOpenHistory,
   onQuickImport,
+  className,
+  onClose,
 }) => {
   const { t, getPartDisplayName, getPresetDisplayName } = useI18n();
   const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
@@ -96,7 +101,12 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
   };
 
   return (
-    <aside className="w-[268px] shrink-0 h-full bg-[#FAF8F4] border-r border-[#E4DFD5] flex flex-col z-20">
+    <aside
+      className={
+        className ||
+        'w-[268px] shrink-0 h-full bg-[#FAF8F4] border-r border-[#E4DFD5] flex flex-col z-20'
+      }
+    >
       {/* TOP ACTIVE AVATAR CARD: 1-Click Replace & Inline Character Switcher */}
       <div className="p-3 border-b border-[#E4DFD5] bg-white">
         <div className="flex items-center gap-2.5">
@@ -142,6 +152,17 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
           >
             <ImageIcon className="w-3.5 h-3.5" />
           </button>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('mobile.close')}
+              className="p-1.5 rounded-md border border-[#E4DFD5] bg-[#FAF8F4] text-[#66615B] hover:text-[#1A1917] transition cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         {/* 1-Click Primary Actions: Replace Illustration + Switch Saved Character */}
@@ -344,6 +365,7 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
               key={part.id}
               onMouseEnter={() => onHighlightPart(part.id)}
               onMouseLeave={() => onHighlightPart(null)}
+              onClick={() => onHighlightPart(isHighlighted ? null : part.id)}
               className={`group relative flex items-center gap-2.5 rounded-lg border px-2 py-1.5 h-[52px] transition overflow-hidden ${
                 isHighlighted
                   ? 'border-[#254EDB]/55 bg-[#EEF2FD] shadow-xs'
@@ -402,13 +424,18 @@ export const PartsLayerRail: React.FC<PartsLayerRailProps> = ({
                 </div>
               </div>
 
-              {/* Floating Hover Action Pill (zero layout shift!) */}
+              {/* Floating Hover / Tap Action Pill (zero layout shift!) */}
               <div
+                onClick={(e) => e.stopPropagation()}
                 className={`absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5 rounded-md px-1 py-0.5 transition ${
                   isHighlighted ? 'bg-[#EEF2FD]/95 shadow-xs backdrop-blur-xs' : 'bg-transparent'
                 }`}
               >
-                <div className="hidden group-hover:flex items-center gap-0.5">
+                <div
+                  className={`${
+                    isHighlighted ? 'flex' : 'hidden group-hover:flex'
+                  } items-center gap-0.5`}
+                >
                   <button
                     title={t('rail.moveUp')}
                     onClick={() => onMovePartZ(part.id, 'up')}

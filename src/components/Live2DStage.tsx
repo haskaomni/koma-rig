@@ -120,6 +120,16 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
   const smoothParamsRef = useRef<RigParams>({ ...manualParams });
   const externalMocapRef = useRef<{ frame: MocapFrame; receivedAt: number } | null>(null);
   const recorderRef = useRef<StageVideoRecorder | null>(null);
+  // Multi-touch pinch-to-zoom & two-finger pan tracking
+  const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStateRef = useRef<{
+    startDist: number;
+    startMidX: number;
+    startMidY: number;
+    origZoom: number;
+    origPanX: number;
+    origPanY: number;
+  } | null>(null);
 
   useImperativeHandle(
     ref,
@@ -477,6 +487,29 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (draggingPin) return;
+
+    // Track touch pointers for pinch-to-zoom & two-finger pan
+    if (e.pointerType === 'touch') {
+      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      if (activeTouchesRef.current.size === 2) {
+        const pts = Array.from(activeTouchesRef.current.values());
+        const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const midX = (pts[0].x + pts[1].x) * 0.5;
+        const midY = (pts[0].y + pts[1].y) * 0.5;
+        pinchStateRef.current = {
+          startDist: dist,
+          startMidX: midX,
+          startMidY: midY,
+          origZoom: cameraRef.current.zoom,
+          origPanX: cameraRef.current.panX,
+          origPanY: cameraRef.current.panY,
+        };
+        dragStateRef.current.mode = 'none';
+        return;
+      }
+    }
+
     if (e.button === 2) {
       dragStateRef.current = {
         mode: 'pan',
@@ -501,6 +534,30 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
+    // Handle two-finger pinch zoom & pan on touch screens
+    if (e.pointerType === 'touch' && activeTouchesRef.current.has(e.pointerId)) {
+      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activeTouchesRef.current.size >= 2 && pinchStateRef.current) {
+        const pts = Array.from(activeTouchesRef.current.values());
+        const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const midX = (pts[0].x + pts[1].x) * 0.5;
+        const midY = (pts[0].y + pts[1].y) * 0.5;
+        const ps = pinchStateRef.current;
+        const el = containerRef.current;
+        const rect = el?.getBoundingClientRect();
+        const scaleRatio = dist / ps.startDist;
+        const nextZoom = Math.max(0.45, Math.min(2.6, Number((ps.origZoom * scaleRatio).toFixed(3))));
+        const dx = rect ? (midX - ps.startMidX) / Math.max(1, rect.width) : 0;
+        const dy = rect ? (midY - ps.startMidY) / Math.max(1, rect.height) : 0;
+        setCamera({
+          zoom: nextZoom,
+          panX: ps.origPanX + dx,
+          panY: ps.origPanY + dy,
+        });
+        return;
+      }
+    }
+
     if (draggingPin && settings.editLandmarks) {
       const pt = clientToNorm(e.clientX, e.clientY);
       const next: AvatarLandmarks = { ...model.landmarks };
@@ -546,6 +603,12 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
+    if (e.pointerType === 'touch') {
+      activeTouchesRef.current.delete(e.pointerId);
+      if (activeTouchesRef.current.size < 2) {
+        pinchStateRef.current = null;
+      }
+    }
     if (draggingPin) {
       setDraggingPin(null);
       return;
@@ -600,23 +663,24 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
   return (
     <div
       ref={containerRef}
-      className={`relative w-full h-full overflow-hidden select-none transition-colors duration-300 ${bgClass}`}
+      className={`relative w-full h-full overflow-hidden select-none touch-none transition-colors duration-300 ${bgClass}`}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       onPointerLeave={handlePointerLeave}
       onWheel={handleWheel}
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Subtle architectural drafting crop marks (hidden on chroma key) */}
       {settings.background !== 'chroma' && (
-        <div className="pointer-events-none absolute inset-6 z-0">
-          <div className={`absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 ${cropColor}`} />
-          <div className={`absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 ${cropColor}`} />
-          <div className={`absolute bottom-14 left-0 w-4 h-4 border-b-2 border-l-2 ${cropColor}`} />
-          <div className={`absolute bottom-14 right-0 w-4 h-4 border-b-2 border-r-2 ${cropColor}`} />
+        <div className="pointer-events-none absolute inset-3 sm:inset-6 z-0">
+          <div className={`absolute top-0 left-0 w-3.5 h-3.5 sm:w-4 sm:h-4 border-t-2 border-l-2 ${cropColor}`} />
+          <div className={`absolute top-0 right-0 w-3.5 h-3.5 sm:w-4 sm:h-4 border-t-2 border-r-2 ${cropColor}`} />
+          <div className={`absolute bottom-3 sm:bottom-14 left-0 w-3.5 h-3.5 sm:w-4 sm:h-4 border-b-2 border-l-2 ${cropColor}`} />
+          <div className={`absolute bottom-3 sm:bottom-14 right-0 w-3.5 h-3.5 sm:w-4 sm:h-4 border-b-2 border-r-2 ${cropColor}`} />
           <div
-            className={`absolute top-0.5 right-6 font-mono-num text-[10px] tracking-widest uppercase ${
+            className={`hidden sm:block absolute top-0.5 right-6 font-mono-num text-[10px] tracking-widest uppercase ${
               isDarkStage ? 'text-white/30' : 'text-[#1a1917]/30'
             }`}
           >
@@ -625,7 +689,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
         </div>
       )}
 
-      <canvas ref={canvasRef} className="relative z-10 w-full h-full block cursor-grab active:cursor-grabbing" />
+      <canvas ref={canvasRef} className="relative z-10 w-full h-full block cursor-grab active:cursor-grabbing touch-none" />
 
       {webglError && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#f4f1ea]/85 backdrop-blur-sm p-6">
@@ -639,7 +703,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
       {/* Interactive Landmark Calibration Pins */}
       {settings.editLandmarks && (
         <div className="absolute inset-0 pointer-events-none z-30">
-          <div className="absolute top-5 left-1/2 -translate-x-1/2 rounded-lg border border-[#254edb]/30 bg-white/95 px-4 py-1.5 text-xs font-medium text-[#1e3a8a] backdrop-blur-md shadow-md whitespace-nowrap">
+          <div className="absolute top-3 sm:top-5 left-1/2 -translate-x-1/2 max-w-[92%] rounded-lg border border-[#254edb]/30 bg-white/95 px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs font-medium text-[#1e3a8a] backdrop-blur-md shadow-md text-center">
             {t('stage.calibrateBanner')}
           </div>
           {LANDMARK_PINS.map((pin) => {
@@ -654,7 +718,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
                   e.stopPropagation();
                   setDraggingPin(pin.key);
                 }}
-                className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 group cursor-move"
+                className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 p-2 group cursor-move touch-none"
               >
                 <div
                   className={`w-4 h-4 rounded-full border-2 border-white shadow-md transition-transform ${
@@ -662,7 +726,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
                   }`}
                   style={{ backgroundColor: pin.color }}
                 />
-                <span className="absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap rounded bg-[#1a1917]/90 px-1.5 py-0.5 text-[10px] font-medium text-white shadow">
+                <span className="absolute left-1/2 top-7 -translate-x-1/2 whitespace-nowrap rounded bg-[#1a1917]/90 px-1.5 py-0.5 text-[10px] font-medium text-white shadow">
                   {t(pin.labelKey)}
                 </span>
               </div>

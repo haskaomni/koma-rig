@@ -377,6 +377,15 @@ export const TRANSLATIONS = {
     'promptPreset.1': '赛博机能银发少女',
     'promptPreset.2': '樱花和风狐耳巫女',
     'promptPreset.3': '星辰学院魔法少年',
+
+    // Mobile drawer & bottom bar
+    'mobile.tabParts': '部件',
+    'mobile.tabParams': '参数',
+    'mobile.tabStage': '舞台',
+    'mobile.stageSheetTitle': '舞台与背景设置',
+    'mobile.stageToggles': '实时开关',
+    'mobile.stageFiles': '导入与导出',
+    'mobile.close': '完成',
   },
 
   en: {
@@ -747,6 +756,15 @@ export const TRANSLATIONS = {
     'promptPreset.1': 'Cyber Silver-Haired Girl',
     'promptPreset.2': 'Sakura Fox-Ear Shrine Maiden',
     'promptPreset.3': 'Starlight Academy Mage Boy',
+
+    // Mobile drawer & bottom bar
+    'mobile.tabParts': 'Parts',
+    'mobile.tabParams': 'Params',
+    'mobile.tabStage': 'Stage',
+    'mobile.stageSheetTitle': 'Stage & Backdrop',
+    'mobile.stageToggles': 'Live Toggles',
+    'mobile.stageFiles': 'Import & Export',
+    'mobile.close': 'Done',
   },
 
   ja: {
@@ -1117,6 +1135,15 @@ export const TRANSLATIONS = {
     'promptPreset.1': 'サイバー銀髪少女',
     'promptPreset.2': '桜和風・狐耳巫女',
     'promptPreset.3': '星辰学院の魔法少年',
+
+    // Mobile drawer & bottom bar
+    'mobile.tabParts': 'パーツ',
+    'mobile.tabParams': '数値',
+    'mobile.tabStage': 'ステージ',
+    'mobile.stageSheetTitle': 'ステージ・背景設定',
+    'mobile.stageToggles': 'リアルタイム切替',
+    'mobile.stageFiles': '読込・書出',
+    'mobile.close': '完了',
   },
 } as const;
 

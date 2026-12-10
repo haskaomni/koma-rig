@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RotateCcw, Sliders, Wind, Smile } from 'lucide-react';
+import { RotateCcw, Sliders, Wind, Smile, X } from 'lucide-react';
 import type { RigParams } from '../types/rig';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -8,6 +8,8 @@ interface ParamSidebarProps {
   liveParams: RigParams;
   onParamChange: <K extends keyof RigParams>(key: K, value: RigParams[K]) => void;
   onResetParams: () => void;
+  className?: string;
+  onClose?: () => void;
 }
 
 type InspectorTab = 'face' | 'physics' | 'all';
@@ -88,6 +90,8 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
   liveParams,
   onParamChange,
   onResetParams,
+  className,
+  onClose,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('all');
   const { t } = useI18n();
@@ -96,22 +100,39 @@ export const ParamSidebar: React.FC<ParamSidebarProps> = ({
   const showPhysics = tab === 'physics' || tab === 'all';
 
   return (
-    <aside className="w-[306px] shrink-0 h-full bg-[#FAF8F4] border-l border-[#E4DFD5] flex flex-col z-20">
+    <aside
+      className={
+        className ||
+        'w-[306px] shrink-0 h-full bg-[#FAF8F4] border-l border-[#E4DFD5] flex flex-col z-20'
+      }
+    >
       {/* Header */}
-      <div className="px-4 py-3 border-b border-[#E4DFD5] bg-white/80 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Sliders className="w-3.5 h-3.5 text-[#254EDB]" />
-          <span className="text-[13px] font-semibold tracking-tight text-[#1A1917]">
+      <div className="px-4 py-3 border-b border-[#E4DFD5] bg-white/80 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Sliders className="w-3.5 h-3.5 text-[#254EDB] shrink-0" />
+          <span className="text-[13px] font-semibold tracking-tight text-[#1A1917] truncate">
             {t('param.title')}
           </span>
         </div>
-        <button
-          onClick={onResetParams}
-          className="inline-flex items-center gap-1 rounded-md border border-[#DFD9CE] bg-white hover:border-[#254EDB]/50 hover:text-[#254EDB] px-2.5 py-1 text-[11px] font-medium text-[#4C4843] transition cursor-pointer shrink-0"
-        >
-          <RotateCcw className="w-3 h-3" />
-          {t('param.reset')}
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={onResetParams}
+            className="inline-flex items-center gap-1 rounded-md border border-[#DFD9CE] bg-white hover:border-[#254EDB]/50 hover:text-[#254EDB] px-2.5 py-1 text-[11px] font-medium text-[#4C4843] transition cursor-pointer shrink-0"
+          >
+            <RotateCcw className="w-3 h-3" />
+            {t('param.reset')}
+          </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('mobile.close')}
+              className="p-1.5 rounded-md border border-[#DFD9CE] bg-white text-[#66615B] hover:text-[#1A1917] transition cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Clean Segmented Tabs */}

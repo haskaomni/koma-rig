@@ -114,42 +114,42 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A1917]/45 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A1917]/45 backdrop-blur-sm p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl max-h-[90vh] rounded-2xl border border-[#DFD9CE] bg-[#FAF8F4] shadow-2xl overflow-hidden flex flex-col text-[#1A1917]"
+        className="w-full max-w-xl max-h-[92dvh] rounded-2xl border border-[#DFD9CE] bg-[#FAF8F4] shadow-2xl overflow-hidden flex flex-col text-[#1A1917]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5E0D6] bg-white shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#254EDB]/10 text-[#254EDB] flex items-center justify-center">
+        <div className="flex items-center justify-between gap-2 px-4 py-3.5 sm:px-5 sm:py-4 border-b border-[#E5E0D6] bg-white shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#254EDB]/10 text-[#254EDB] flex items-center justify-center shrink-0">
               <KeyRound className="w-4 h-4" />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-[#1A1917]">{t('api.title')}</h2>
-              <p className="text-[11px] text-[#7A746C]">
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-[#1A1917] truncate">{t('api.title')}</h2>
+              <p className="text-[11px] text-[#7A746C] line-clamp-2">
                 {t('api.subtitle')}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#7A746C] hover:text-[#1A1917] hover:bg-[#EFECE4] cursor-pointer"
+            className="p-1.5 rounded-lg text-[#7A746C] hover:text-[#1A1917] hover:bg-[#EFECE4] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto atelier-scroll p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto atelier-scroll p-4 sm:p-5 space-y-4">
           {/* 2 Independent Provider Cards */}
           <div>
             <label className="text-xs font-semibold text-[#1A1917] block mb-2">
               {t('api.chooseChannel')}
             </label>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => handleProviderSwitch('relay')}
@@ -556,12 +556,12 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-[#E5E0D6] bg-white flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-5 py-3 sm:py-3.5 border-t border-[#E5E0D6] bg-white flex flex-wrap items-center justify-between gap-2 shrink-0 pb-safe">
           <button
             type="button"
             onClick={handleTest}
             disabled={isTesting}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCD6C9] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:text-[#254EDB] disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-[#2A2825] transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCD6C9] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:text-[#254EDB] disabled:opacity-50 px-3 sm:px-3.5 py-2 text-xs font-semibold text-[#2A2825] transition cursor-pointer whitespace-nowrap"
           >
             {isTesting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[#254EDB]" />
@@ -571,16 +571,16 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
             {t('api.testBtn')}
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 ml-auto">
             <button
               onClick={onClose}
-              className="rounded-xl border border-[#DCD6C9] bg-white hover:bg-[#F2EFE8] px-4 py-2 text-xs font-medium text-[#4C4843] cursor-pointer"
+              className="rounded-xl border border-[#DCD6C9] bg-white hover:bg-[#F2EFE8] px-3.5 sm:px-4 py-2 text-xs font-medium text-[#4C4843] cursor-pointer whitespace-nowrap"
             >
               {t('api.cancel')}
             </button>
             <button
               onClick={handleSave}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#254EDB] hover:bg-[#1D40BC] px-5 py-2 text-xs font-semibold text-white shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#254EDB] hover:bg-[#1D40BC] px-4 sm:px-5 py-2 text-xs font-semibold text-white shadow-xs cursor-pointer whitespace-nowrap"
             >
               {savedToast ? (
                 <>

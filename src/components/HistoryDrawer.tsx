@@ -142,7 +142,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
       onClick={onClose}
     >
       <div
-        className="relative w-[440px] max-w-[94vw] h-full bg-[#FAF8F4] border-l border-[#DFD9CE] shadow-2xl flex flex-col text-[#1A1917]"
+        className="relative w-full sm:w-[440px] sm:max-w-[94vw] h-full bg-[#FAF8F4] sm:border-l border-[#DFD9CE] shadow-2xl flex flex-col text-[#1A1917]"
         onClick={(e) => e.stopPropagation()}
         onDragOver={(e) => {
           e.preventDefault();
@@ -196,7 +196,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
         </div>
 
         {/* Import / Export Command Strip */}
-        <div className="px-4 py-3 border-b border-[#E5E0D6] bg-[#F4F1EA]/75 flex items-center gap-2 shrink-0">
+        <div className="px-4 py-3 border-b border-[#E5E0D6] bg-[#F4F1EA]/75 flex flex-wrap items-center gap-2 shrink-0">
           <input
             ref={fileInputRef}
             type="file"

@@ -19,6 +19,10 @@ import {
   Grid3X3,
   Globe,
   Check,
+  Layers,
+  Sliders,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import type {
   AvatarLandmarks,
@@ -163,6 +167,7 @@ export default function App() {
   const [creatorOpen, setCreatorOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [mobileSheet, setMobileSheet] = useState<'none' | 'parts' | 'params' | 'stage'>('none');
   const [historyRecords, setHistoryRecords] = useState<HistoryRecordMeta[]>([]);
   const [uploadDrafts, setUploadDrafts] = useState<UploadDraftRecord[]>([]);
   const [selectedDraftForCreator, setSelectedDraftForCreator] = useState<UploadDraftRecord | null>(null);
@@ -1084,7 +1089,7 @@ export default function App() {
 
   return (
     <div
-      className="relative w-screen h-screen flex flex-col overflow-hidden bg-[#F4F1EA] text-[#1A1917]"
+      className="relative w-screen h-dvh flex flex-col overflow-hidden bg-[#F4F1EA] text-[#1A1917]"
       onDragEnter={handleWorkspaceDragEnter}
       onDragOver={handleWorkspaceDragOver}
       onDragLeave={handleWorkspaceDragLeave}
@@ -1105,19 +1110,19 @@ export default function App() {
         </div>
       )}
       {/* TOP FULL-WIDTH ATELIER COMMAND BAR */}
-      <header className="h-[54px] shrink-0 bg-white border-b border-[#E4DFD5] px-3.5 flex items-center justify-between gap-2 z-30">
+      <header className="h-[48px] sm:h-[54px] shrink-0 bg-white border-b border-[#E4DFD5] px-2.5 sm:px-3.5 flex items-center justify-between gap-1.5 sm:gap-2 z-30">
         {/* Left: Brand Identity & GitHub Open-Source Link */}
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-[#254EDB] text-white flex items-center justify-center shadow-xs">
-              <Sparkles className="w-4 h-4" />
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#254EDB] text-white flex items-center justify-center shadow-xs">
+              <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h1 className="text-[14px] font-bold tracking-tight text-[#1A1917] leading-none">
+                <h1 className="text-[13.5px] sm:text-[14px] font-bold tracking-tight text-[#1A1917] leading-none">
                   KomaRig
                 </h1>
-                <span className="rounded bg-[#254EDB]/10 border border-[#254EDB]/20 px-1.5 py-0.5 font-mono-num text-[9.5px] font-semibold text-[#254EDB]">
+                <span className="hidden sm:inline-block rounded bg-[#254EDB]/10 border border-[#254EDB]/20 px-1.5 py-0.5 font-mono-num text-[9.5px] font-semibold text-[#254EDB]">
                   ATELIER
                 </span>
               </div>
@@ -1134,7 +1139,7 @@ export default function App() {
             target="_blank"
             rel="noopener noreferrer"
             title={t('app.githubTitle')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#1A1917]/35 hover:bg-white hover:text-[#1A1917] px-2 py-1.5 text-[11.5px] font-medium text-[#4C4843] transition shrink-0"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-[#E2DDD3] bg-[#FAF8F4] hover:border-[#1A1917]/35 hover:bg-white hover:text-[#1A1917] px-2 py-1.5 text-[11.5px] font-medium text-[#4C4843] transition shrink-0"
           >
             <svg
               viewBox="0 0 24 24"
@@ -1269,7 +1274,10 @@ export default function App() {
           />
 
           <button
-            onClick={() => setHistoryOpen(true)}
+            onClick={() => {
+              setMobileSheet('none');
+              setHistoryOpen(true);
+            }}
             title={t('header.historyTitle')}
             className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11.5px] font-medium whitespace-nowrap transition cursor-pointer ${
               historyOpen
@@ -1278,7 +1286,7 @@ export default function App() {
             }`}
           >
             <History className="w-3.5 h-3.5 shrink-0" />
-            <span>{t('header.history')}</span>
+            <span className="hidden sm:inline">{t('header.history')}</span>
             {historyRecords.length > 0 && (
               <span className="rounded bg-[#254EDB]/12 px-1 py-0.2 font-mono-num text-[10px] font-semibold text-[#254EDB]">
                 {historyRecords.length}
@@ -1290,7 +1298,7 @@ export default function App() {
             onClick={() => importInputRef.current?.click()}
             disabled={isImporting}
             title={t('header.importTitle')}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#E2DDD3] bg-white hover:border-[#254EDB]/40 hover:text-[#254EDB] px-2 py-1.5 text-[11.5px] font-medium text-[#2A2825] whitespace-nowrap transition cursor-pointer disabled:opacity-50"
+            className="hidden md:inline-flex items-center gap-1 rounded-lg border border-[#E2DDD3] bg-white hover:border-[#254EDB]/40 hover:text-[#254EDB] px-2 py-1.5 text-[11.5px] font-medium text-[#2A2825] whitespace-nowrap transition cursor-pointer disabled:opacity-50"
           >
             {isImporting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -1304,7 +1312,7 @@ export default function App() {
             onClick={handleExportZip}
             disabled={isExporting}
             title={t('header.exportTitle')}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#E2DDD3] bg-white hover:border-[#1A1917]/30 px-2 py-1.5 text-[11.5px] font-medium text-[#2A2825] whitespace-nowrap transition cursor-pointer disabled:opacity-50"
+            className="hidden md:inline-flex items-center gap-1 rounded-lg border border-[#E2DDD3] bg-white hover:border-[#1A1917]/30 px-2 py-1.5 text-[11.5px] font-medium text-[#2A2825] whitespace-nowrap transition cursor-pointer disabled:opacity-50"
           >
             {isExporting ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -1315,7 +1323,11 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => {
+              setMobileSheet('none');
+              setSettingsOpen(true);
+            }}
+            title={hasApiKey ? t('header.apiConnected', { provider: providerShortLabel }) : t('header.apiSettings')}
             className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11.5px] font-medium whitespace-nowrap transition cursor-pointer ${
               hasApiKey
                 ? 'border-[#1F8A5B]/30 bg-[#1F8A5B]/8 text-[#166A45] hover:bg-[#1F8A5B]/15'
@@ -1323,26 +1335,30 @@ export default function App() {
             }`}
           >
             <KeyRound className="w-3.5 h-3.5 shrink-0" />
-            {hasApiKey ? t('header.apiConnected', { provider: providerShortLabel }) : t('header.apiSettings')}
+            <span className="hidden md:inline">
+              {hasApiKey ? t('header.apiConnected', { provider: providerShortLabel }) : t('header.apiSettings')}
+            </span>
           </button>
 
           <button
             onClick={() => {
+              setMobileSheet('none');
               setSelectedDraftForCreator(null);
               setCreatorOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-2.5 py-1.5 text-[11.5px] font-semibold text-white whitespace-nowrap shadow-xs transition cursor-pointer"
+            className="inline-flex items-center gap-1 sm:gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-2 sm:px-2.5 py-1.5 text-[11.5px] font-semibold text-white whitespace-nowrap shadow-xs transition cursor-pointer"
           >
             <ImagePlus className="w-3.5 h-3.5 shrink-0" />
-            {t('header.replaceArt')}
+            <span>{t('header.replaceArt')}</span>
           </button>
         </div>
       </header>
 
-      {/* MAIN 3-COLUMN WORKSPACE: Left Parts Rail | Center Drafting Stage + Bottom Dock | Right Parameter Inspector */}
+      {/* MAIN 3-COLUMN WORKSPACE (Desktop) / FULL-WIDTH STAGE + BOTTOM BAR & SHEETS (Mobile/Tablet) */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* LEFT RAIL: Active Character Card + Parts Layers Stack (Cubism/Figma style) */}
+        {/* LEFT RAIL (Desktop >= lg): Active Character Card + Parts Layers Stack */}
         <PartsLayerRail
+          className="hidden lg:flex w-[268px] shrink-0 h-full bg-[#FAF8F4] border-r border-[#E4DFD5] flex-col z-20"
           model={model}
           historyRecords={historyRecords}
           loadingRecordId={loadingRecordId}
@@ -1362,209 +1378,608 @@ export default function App() {
           onQuickImport={() => importInputRef.current?.click()}
         />
 
-        {/* CENTER STAGE + BOTTOM FLOATING KINETIC DOCK */}
-        <main className="relative flex-1 h-full min-w-0 overflow-hidden">
-          <Live2DStage
-            ref={stageRef}
-            model={model}
-            manualParams={params}
-            settings={settings}
-            activeMotion={activeMotion}
-            isRecording={isRecording}
-            highlightedPartId={highlightedPartId}
-            resetCameraTrigger={resetCameraTrigger}
-            onFpsUpdate={setFps}
-            onEffectiveParamsSample={setLiveParams}
-            onLandmarksChange={handleLandmarksChange}
-            onMotionComplete={() => setActiveMotion(null)}
-          />
+        {/* CENTER STAGE + BOTTOM PERFORMANCE DOCK / MOBILE CONTROL BAR */}
+        <main className="relative flex-1 h-full min-w-0 overflow-hidden flex flex-col">
+          {/* Interactive Live2D Canvas Area */}
+          <div className="relative flex-1 min-h-0 w-full overflow-hidden">
+            <Live2DStage
+              ref={stageRef}
+              model={model}
+              manualParams={params}
+              settings={settings}
+              activeMotion={activeMotion}
+              isRecording={isRecording}
+              highlightedPartId={highlightedPartId}
+              resetCameraTrigger={resetCameraTrigger}
+              onFpsUpdate={setFps}
+              onEffectiveParamsSample={setLiveParams}
+              onLandmarksChange={handleLandmarksChange}
+              onMotionComplete={() => setActiveMotion(null)}
+            />
 
-          {/* Floating Live Recording Control Bar (pure UI overlay, never baked into exported video) */}
-          {isRecording && (
-            <div className="absolute top-12 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
-              <div className="inline-flex items-center gap-2.5 rounded-full border border-[#DC2626]/35 bg-[#1A1917]/92 backdrop-blur-md px-3.5 py-1.5 text-xs text-white shadow-xl">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#FCA5A5]">
-                  <span className="w-2 h-2 rounded-full bg-[#EF4444] animate-pulse" />
-                  REC {String(Math.floor(recordElapsedSec / 60)).padStart(2, '0')}:
-                  {String(recordElapsedSec % 60).padStart(2, '0')}
-                </span>
-                {recordMeta && (
-                  <span className="text-[10.5px] font-mono-num text-white/65">
-                    {recordMeta.width}×{recordMeta.height}
+            {/* Floating Live Recording Control Bar (pure UI overlay, never baked into exported video) */}
+            {isRecording && (
+              <div className="absolute top-3 sm:top-12 left-1/2 -translate-x-1/2 z-30 pointer-events-auto max-w-[94%]">
+                <div className="inline-flex items-center gap-2 sm:gap-2.5 rounded-full border border-[#DC2626]/35 bg-[#1A1917]/92 backdrop-blur-md px-3 sm:px-3.5 py-1.5 text-xs text-white shadow-xl">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#FCA5A5] whitespace-nowrap">
+                    <span className="w-2 h-2 rounded-full bg-[#EF4444] animate-pulse" />
+                    REC {String(Math.floor(recordElapsedSec / 60)).padStart(2, '0')}:
+                    {String(recordElapsedSec % 60).padStart(2, '0')}
                   </span>
-                )}
-                <span className="text-[11px] text-white/80 hidden sm:inline whitespace-nowrap">
-                  {t('rec.autoLooping')}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleToggleRecording}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] px-2.5 py-0.5 text-[11px] font-semibold text-white whitespace-nowrap transition cursor-pointer"
-                >
-                  <Square className="w-2.5 h-2.5 fill-current" />
-                  {t('rec.stopAndDownload')}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Subtle top-left interaction legend + live autonomous performance pill */}
-          <div className="pointer-events-none absolute top-4 left-4 z-20 flex items-center gap-2 flex-wrap">
-            <div
-              className={`inline-flex items-center gap-2 rounded-md px-2.5 py-1 text-[10.5px] backdrop-blur-sm border ${
-                settings.background === 'ink'
-                  ? 'bg-black/40 border-white/10 text-zinc-300'
-                  : 'bg-white/75 border-[#E2DDD3] text-[#66615B]'
-              }`}
-            >
-              <span>{t('hud.dragLook')}</span>
-              <span className="opacity-40">·</span>
-              <span>{t('hud.clickBounce')}</span>
-              <span className="opacity-40">·</span>
-              <span>{t('hud.wheelZoom')}</span>
-              <span className="opacity-40">·</span>
-              <span>{t('hud.dropPaste')}</span>
-            </div>
-            {settings.autoIdle && idleActCombo && (
-              <div
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[10.5px] font-medium backdrop-blur-sm border transition-all ${
-                  settings.background === 'ink'
-                    ? 'bg-[#254EDB]/30 border-[#60A5FA]/30 text-blue-100'
-                    : 'bg-[#EEF2FD]/90 border-[#254EDB]/25 text-[#254EDB]'
-                }`}
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-[#254EDB] animate-pulse" />
-                <span>
-                  {t('hud.autoIdlePrefix')} · {getExprLabel(idleActCombo.expr)} ·{' '}
-                  {getMotionLabel(idleActCombo.motion)}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* BOTTOM FLOATING PERFORMANCE DOCK (Clean balanced 2-row compact dock) */}
-          <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 max-w-[96%] pointer-events-auto">
-            <div className="flex flex-col gap-1.5 rounded-xl border border-[#DFD9CE] bg-white/90 backdrop-blur-xl px-3 py-2 shadow-[0_8px_24px_rgba(26,25,23,0.09)]">
-              {/* Row 1: Expressions + View Reset */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1 flex-nowrap">
-                  <span className="text-[10px] font-semibold text-[#8C867D] min-w-[28px] shrink-0 whitespace-nowrap">
-                    {t('dock.expression')}
+                  {recordMeta && (
+                    <span className="hidden sm:inline text-[10.5px] font-mono-num text-white/65">
+                      {recordMeta.width}×{recordMeta.height}
+                    </span>
+                  )}
+                  <span className="text-[11px] text-white/80 hidden md:inline whitespace-nowrap">
+                    {t('rec.autoLooping')}
                   </span>
-                  {EXPRESSION_PRESETS.map((expr) => {
-                    const active = activeExpression === expr.id;
-                    return (
-                      <button
-                        key={expr.id}
-                        onClick={() => handleExpressionClick(expr.id)}
-                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
-                          active
-                            ? 'bg-[#254EDB] text-white shadow-xs'
-                            : 'bg-[#F4F1EA] text-[#3B3834] hover:bg-[#E8E3D9]'
-                        }`}
-                      >
-                        {getExprLabel(expr.id)}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="h-4 w-[1px] bg-[#E2DDD3] shrink-0" />
-                <button
-                  onClick={() => setResetCameraTrigger((n) => n + 1)}
-                  title={t('dock.resetViewTitle')}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#E2DDD3] bg-[#FAF8F4] hover:bg-[#EFECE4] px-2 py-0.5 text-[10.5px] font-medium text-[#4C4843] whitespace-nowrap transition cursor-pointer shrink-0"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  {t('dock.resetView')}
-                </button>
-              </div>
-
-              {/* Row 2: Motions + Video Recorder + Phase-2 MoCap Ready */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1 flex-nowrap">
-                  <span className="text-[10px] font-semibold text-[#8C867D] min-w-[28px] shrink-0 whitespace-nowrap">
-                    {t('dock.motion')}
-                  </span>
-                  {MOTION_PRESETS.map((m) => {
-                    const active = activeMotion?.id === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        onClick={() => handleMotionClick(m.id)}
-                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
-                          active
-                            ? 'bg-[#E85D2A] text-white shadow-xs'
-                            : 'bg-white border border-[#E2DDD3] text-[#3B3834] hover:border-[#E85D2A]/50 hover:text-[#E85D2A]'
-                        }`}
-                      >
-                        {getMotionLabel(m.id)}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="h-4 w-[1px] bg-[#E2DDD3] shrink-0" />
-                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={handleToggleRecording}
-                    title={isRecording ? t('rec.stopTitle') : t('rec.startTitle')}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
-                      isRecording
-                        ? 'border-[#DC2626] bg-[#DC2626] hover:bg-[#B91C1C] text-white shadow-xs'
-                        : 'border-[#DC2626]/35 bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C]'
-                    }`}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#DC2626] hover:bg-[#B91C1C] px-2.5 py-0.5 text-[11px] font-semibold text-white whitespace-nowrap transition cursor-pointer"
                   >
-                    {isRecording ? (
-                      <>
-                        <Square className="w-2.5 h-2.5 fill-current" />
-                        {t('rec.stop', {
-                          time: `${String(Math.floor(recordElapsedSec / 60)).padStart(2, '0')}:${String(
-                            recordElapsedSec % 60
-                          ).padStart(2, '0')}`,
-                        })}
-                      </>
-                    ) : (
-                      <>
-                        <Circle className="w-2.5 h-2.5 fill-[#DC2626] text-[#DC2626]" />
-                        {t('rec.start')}
-                      </>
-                    )}
-                  </button>
-                  <button
-                    onClick={() => showToast(t('dock.mocapToast'))}
-                    title={t('dock.mocapTitle')}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#0D9488]/30 bg-[#0D9488]/8 hover:bg-[#0D9488]/15 px-2 py-0.5 text-[10.5px] font-medium text-[#0F766E] whitespace-nowrap transition cursor-pointer shrink-0"
-                  >
-                    <Video className="w-3 h-3" />
-                    {t('dock.mocap')}
+                    <Square className="w-2.5 h-2.5 fill-current" />
+                    {t('rec.stopAndDownload')}
                   </button>
                 </div>
               </div>
+            )}
+
+            {/* Subtle top-left interaction legend (Desktop) + live autonomous performance pill */}
+            <div className="pointer-events-none absolute top-3 left-3 sm:top-4 sm:left-4 z-20 flex items-center gap-2 flex-wrap max-w-[78%] sm:max-w-none">
+              <div
+                className={`hidden md:inline-flex items-center gap-2 rounded-md px-2.5 py-1 text-[10.5px] backdrop-blur-sm border ${
+                  settings.background === 'ink'
+                    ? 'bg-black/40 border-white/10 text-zinc-300'
+                    : 'bg-white/75 border-[#E2DDD3] text-[#66615B]'
+                }`}
+              >
+                <span>{t('hud.dragLook')}</span>
+                <span className="opacity-40">·</span>
+                <span>{t('hud.clickBounce')}</span>
+                <span className="opacity-40">·</span>
+                <span>{t('hud.wheelZoom')}</span>
+                <span className="opacity-40">·</span>
+                <span>{t('hud.dropPaste')}</span>
+              </div>
+              {settings.autoIdle && idleActCombo && !isRecording && (
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2 sm:px-2.5 py-1 text-[10px] sm:text-[10.5px] font-medium backdrop-blur-sm border transition-all ${
+                    settings.background === 'ink'
+                      ? 'bg-[#254EDB]/30 border-[#60A5FA]/30 text-blue-100'
+                      : 'bg-[#EEF2FD]/90 border-[#254EDB]/25 text-[#254EDB]'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#254EDB] animate-pulse shrink-0" />
+                  <span className="truncate">
+                    {t('hud.autoIdlePrefix')} · {getExprLabel(idleActCombo.expr)} ·{' '}
+                    {getMotionLabel(idleActCombo.motion)}
+                  </span>
+                </div>
+              )}
             </div>
+
+            {/* Tablet-only (md..lg) Floating Drawer Triggers since sidebars collapse below lg */}
+            <div className="hidden md:flex lg:hidden absolute top-3 right-3 z-20 items-center gap-1.5 pointer-events-auto">
+              <button
+                type="button"
+                onClick={() => setMobileSheet((s) => (s === 'parts' ? 'none' : 'parts'))}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold backdrop-blur-md shadow-xs transition cursor-pointer ${
+                  mobileSheet === 'parts'
+                    ? 'border-[#254EDB] bg-[#254EDB] text-white'
+                    : 'border-[#DFD9CE] bg-white/90 text-[#2A2825] hover:border-[#254EDB]/50'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                {t('mobile.tabParts')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileSheet((s) => (s === 'params' ? 'none' : 'params'))}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold backdrop-blur-md shadow-xs transition cursor-pointer ${
+                  mobileSheet === 'params'
+                    ? 'border-[#254EDB] bg-[#254EDB] text-white'
+                    : 'border-[#DFD9CE] bg-white/90 text-[#2A2825] hover:border-[#254EDB]/50'
+                }`}
+              >
+                <Sliders className="w-3.5 h-3.5" />
+                {t('mobile.tabParams')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileSheet((s) => (s === 'stage' ? 'none' : 'stage'))}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold backdrop-blur-md shadow-xs transition cursor-pointer ${
+                  mobileSheet === 'stage'
+                    ? 'border-[#254EDB] bg-[#254EDB] text-white'
+                    : 'border-[#DFD9CE] bg-white/90 text-[#2A2825] hover:border-[#254EDB]/50'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                {t('mobile.tabStage')}
+              </button>
+            </div>
+
+            {/* DESKTOP / TABLET BOTTOM FLOATING PERFORMANCE DOCK (>= md) */}
+            <div className="hidden md:block absolute bottom-3.5 left-1/2 -translate-x-1/2 z-20 max-w-[96%] pointer-events-auto">
+              <div className="flex flex-col gap-1.5 rounded-xl border border-[#DFD9CE] bg-white/90 backdrop-blur-xl px-3 py-2 shadow-[0_8px_24px_rgba(26,25,23,0.09)]">
+                {/* Row 1: Expressions + View Reset */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1 flex-nowrap overflow-x-auto no-scrollbar">
+                    <span className="text-[10px] font-semibold text-[#8C867D] min-w-[28px] shrink-0 whitespace-nowrap">
+                      {t('dock.expression')}
+                    </span>
+                    {EXPRESSION_PRESETS.map((expr) => {
+                      const active = activeExpression === expr.id;
+                      return (
+                        <button
+                          key={expr.id}
+                          onClick={() => handleExpressionClick(expr.id)}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
+                            active
+                              ? 'bg-[#254EDB] text-white shadow-xs'
+                              : 'bg-[#F4F1EA] text-[#3B3834] hover:bg-[#E8E3D9]'
+                          }`}
+                        >
+                          {getExprLabel(expr.id)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="h-4 w-[1px] bg-[#E2DDD3] shrink-0" />
+                  <button
+                    onClick={() => setResetCameraTrigger((n) => n + 1)}
+                    title={t('dock.resetViewTitle')}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E2DDD3] bg-[#FAF8F4] hover:bg-[#EFECE4] px-2 py-0.5 text-[10.5px] font-medium text-[#4C4843] whitespace-nowrap transition cursor-pointer shrink-0"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    {t('dock.resetView')}
+                  </button>
+                </div>
+
+                {/* Row 2: Motions + Video Recorder + Phase-2 MoCap Ready */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1 flex-nowrap overflow-x-auto no-scrollbar">
+                    <span className="text-[10px] font-semibold text-[#8C867D] min-w-[28px] shrink-0 whitespace-nowrap">
+                      {t('dock.motion')}
+                    </span>
+                    {MOTION_PRESETS.map((m) => {
+                      const active = activeMotion?.id === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          onClick={() => handleMotionClick(m.id)}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
+                            active
+                              ? 'bg-[#E85D2A] text-white shadow-xs'
+                              : 'bg-white border border-[#E2DDD3] text-[#3B3834] hover:border-[#E85D2A]/50 hover:text-[#E85D2A]'
+                          }`}
+                        >
+                          {getMotionLabel(m.id)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="h-4 w-[1px] bg-[#E2DDD3] shrink-0" />
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleToggleRecording}
+                      title={isRecording ? t('rec.stopTitle') : t('rec.startTitle')}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
+                        isRecording
+                          ? 'border-[#DC2626] bg-[#DC2626] hover:bg-[#B91C1C] text-white shadow-xs'
+                          : 'border-[#DC2626]/35 bg-[#FEF2F2] hover:bg-[#FEE2E2] text-[#B91C1C]'
+                      }`}
+                    >
+                      {isRecording ? (
+                        <>
+                          <Square className="w-2.5 h-2.5 fill-current" />
+                          {t('rec.stop', {
+                            time: `${String(Math.floor(recordElapsedSec / 60)).padStart(2, '0')}:${String(
+                              recordElapsedSec % 60
+                            ).padStart(2, '0')}`,
+                          })}
+                        </>
+                      ) : (
+                        <>
+                          <Circle className="w-2.5 h-2.5 fill-[#DC2626] text-[#DC2626]" />
+                          {t('rec.start')}
+                        </>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => showToast(t('dock.mocapToast'))}
+                      title={t('dock.mocapTitle')}
+                      className="inline-flex items-center gap-1 rounded-md border border-[#0D9488]/30 bg-[#0D9488]/8 hover:bg-[#0D9488]/15 px-2 py-0.5 text-[10.5px] font-medium text-[#0F766E] whitespace-nowrap transition cursor-pointer shrink-0"
+                    >
+                      <Video className="w-3 h-3" />
+                      {t('dock.mocap')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Floating Toast (capped width & 2-line clamp, click to dismiss) */}
+            {toast && (
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                title={t('hud.dismissToast')}
+                className="absolute top-12 sm:top-14 left-1/2 -translate-x-1/2 z-40 max-w-[92%] sm:max-w-[460px] rounded-xl border border-[#1A1917]/15 bg-[#1A1917]/95 px-3.5 py-2 text-left text-xs font-medium text-white shadow-xl flex items-start gap-2 cursor-pointer hover:bg-[#1A1917]"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#FBBF24] shrink-0 mt-0.5" />
+                <span className="line-clamp-2 break-words leading-relaxed">{toast}</span>
+              </button>
+            )}
           </div>
 
-          {/* Floating Toast (capped width & 2-line clamp, click to dismiss) */}
-          {toast && (
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              title={t('hud.dismissToast')}
-              className="absolute top-14 left-1/2 -translate-x-1/2 z-40 max-w-[460px] rounded-xl border border-[#1A1917]/15 bg-[#1A1917]/95 px-4 py-2 text-left text-xs font-medium text-white shadow-xl flex items-start gap-2 cursor-pointer hover:bg-[#1A1917]"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#FBBF24] shrink-0 mt-0.5" />
-              <span className="line-clamp-2 break-words leading-relaxed">{toast}</span>
-            </button>
-          )}
+          {/* MOBILE BOTTOM CONTROL DOCK + TOOL BAR (< md) */}
+          <div
+            data-testid="mobile-bottom-dock"
+            className="md:hidden shrink-0 bg-white/95 backdrop-blur-xl border-t border-[#E4DFD5] pb-safe z-20"
+          >
+            {/* Scrollable Expressions Row */}
+            <div className="flex items-center gap-1.5 px-2.5 pt-2 pb-1 overflow-x-auto no-scrollbar">
+              <span className="text-[10px] font-semibold text-[#8C867D] shrink-0 whitespace-nowrap pr-0.5">
+                {t('dock.expression')}
+              </span>
+              {EXPRESSION_PRESETS.map((expr) => {
+                const active = activeExpression === expr.id;
+                return (
+                  <button
+                    key={expr.id}
+                    type="button"
+                    onClick={() => handleExpressionClick(expr.id)}
+                    className={`rounded-md px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
+                      active
+                        ? 'bg-[#254EDB] text-white shadow-xs'
+                        : 'bg-[#F4F1EA] text-[#3B3834] active:bg-[#E8E3D9]'
+                    }`}
+                  >
+                    {getExprLabel(expr.id)}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Scrollable Motions Row */}
+            <div className="flex items-center gap-1.5 px-2.5 pt-1 pb-2 overflow-x-auto no-scrollbar border-b border-[#EFEBE2]">
+              <span className="text-[10px] font-semibold text-[#8C867D] shrink-0 whitespace-nowrap pr-0.5">
+                {t('dock.motion')}
+              </span>
+              {MOTION_PRESETS.map((m) => {
+                const active = activeMotion?.id === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handleMotionClick(m.id)}
+                    className={`rounded-md px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
+                      active
+                        ? 'bg-[#E85D2A] text-white shadow-xs'
+                        : 'bg-white border border-[#E2DDD3] text-[#3B3834] active:border-[#E85D2A]/50'
+                    }`}
+                  >
+                    {getMotionLabel(m.id)}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 5-Button Mobile Utility Bar: Parts | Params | Stage | Record | Reset */}
+            <div className="grid grid-cols-5 gap-1 px-2 pt-1.5">
+              <button
+                type="button"
+                data-testid="mobile-tab-parts"
+                onClick={() => setMobileSheet((s) => (s === 'parts' ? 'none' : 'parts'))}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[10.5px] font-medium transition cursor-pointer ${
+                  mobileSheet === 'parts'
+                    ? 'bg-[#EEF2FD] text-[#254EDB] font-semibold'
+                    : 'text-[#4C4843] active:bg-[#F4F1EA]'
+                }`}
+              >
+                <Layers className="w-4 h-4" />
+                <span className="leading-none">{t('mobile.tabParts')}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="mobile-tab-params"
+                onClick={() => setMobileSheet((s) => (s === 'params' ? 'none' : 'params'))}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[10.5px] font-medium transition cursor-pointer ${
+                  mobileSheet === 'params'
+                    ? 'bg-[#EEF2FD] text-[#254EDB] font-semibold'
+                    : 'text-[#4C4843] active:bg-[#F4F1EA]'
+                }`}
+              >
+                <Sliders className="w-4 h-4" />
+                <span className="leading-none">{t('mobile.tabParams')}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="mobile-tab-stage"
+                onClick={() => setMobileSheet((s) => (s === 'stage' ? 'none' : 'stage'))}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[10.5px] font-medium transition cursor-pointer ${
+                  mobileSheet === 'stage'
+                    ? 'bg-[#EEF2FD] text-[#254EDB] font-semibold'
+                    : 'text-[#4C4843] active:bg-[#F4F1EA]'
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                <span className="leading-none">{t('mobile.tabStage')}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="mobile-tab-record"
+                onClick={handleToggleRecording}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[10.5px] font-semibold transition cursor-pointer ${
+                  isRecording
+                    ? 'bg-[#DC2626] text-white'
+                    : 'text-[#B91C1C] active:bg-[#FEF2F2]'
+                }`}
+              >
+                {isRecording ? (
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                ) : (
+                  <Circle className="w-3.5 h-3.5 fill-[#DC2626] text-[#DC2626]" />
+                )}
+                <span className="leading-none font-mono-num">
+                  {isRecording
+                    ? `${String(Math.floor(recordElapsedSec / 60)).padStart(2, '0')}:${String(
+                        recordElapsedSec % 60
+                      ).padStart(2, '0')}`
+                    : t('rec.start')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setResetCameraTrigger((n) => n + 1)}
+                className="flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[10.5px] font-medium text-[#4C4843] active:bg-[#F4F1EA] transition cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span className="leading-none truncate max-w-full px-0.5">{t('dock.resetView')}</span>
+              </button>
+            </div>
+          </div>
         </main>
 
-        {/* RIGHT RAIL: Tabbed Hardware Fader Rig Inspector */}
+        {/* RIGHT RAIL (Desktop >= lg): Tabbed Hardware Fader Rig Inspector */}
         <ParamSidebar
+          className="hidden lg:flex w-[306px] shrink-0 h-full bg-[#FAF8F4] border-l border-[#E4DFD5] flex-col z-20"
           params={params}
           liveParams={liveParams}
           onParamChange={handleParamChange}
           onResetParams={handleResetParams}
         />
       </div>
+
+      {/* MOBILE / TABLET BOTTOM SHEETS (< lg) */}
+      {mobileSheet === 'parts' && (
+        <div
+          data-testid="mobile-sheet-parts"
+          className="lg:hidden fixed inset-0 z-40 flex flex-col justify-end bg-[#1A1917]/35 backdrop-blur-[1px]"
+          onClick={() => setMobileSheet('none')}
+        >
+          <div
+            className="w-full max-w-lg mx-auto h-[76dvh] rounded-t-2xl overflow-hidden shadow-2xl border-t border-[#DFD9CE] bg-[#FAF8F4] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-center py-2 bg-white shrink-0">
+              <div className="w-10 h-1 rounded-full bg-[#D7D1C5]" />
+            </div>
+            <PartsLayerRail
+              className="w-full flex-1 min-h-0 bg-[#FAF8F4] flex flex-col"
+              model={model}
+              historyRecords={historyRecords}
+              loadingRecordId={loadingRecordId}
+              highlightedPartId={highlightedPartId}
+              hasApiKey={hasApiKey}
+              onTogglePartVisible={handleTogglePartVisible}
+              onMovePartZ={handleMovePartZ}
+              onHighlightPart={setHighlightedPartId}
+              onRegeneratePart={handleRegeneratePart}
+              onOpenCreator={() => {
+                setMobileSheet('none');
+                setSelectedDraftForCreator(null);
+                setCreatorOpen(true);
+              }}
+              onSelectHistoryRecord={(id) => {
+                setMobileSheet('none');
+                handleSelectHistoryRecord(id);
+              }}
+              onSelectPreset={(presetId) => {
+                setMobileSheet('none');
+                handleSelectPreset(presetId);
+              }}
+              onOpenHistory={() => {
+                setMobileSheet('none');
+                setHistoryOpen(true);
+              }}
+              onQuickImport={() => {
+                setMobileSheet('none');
+                importInputRef.current?.click();
+              }}
+              onClose={() => setMobileSheet('none')}
+            />
+          </div>
+        </div>
+      )}
+
+      {mobileSheet === 'params' && (
+        <div
+          data-testid="mobile-sheet-params"
+          className="lg:hidden fixed inset-0 z-40 flex flex-col justify-end pointer-events-none"
+        >
+          {/* Transparent tap-to-close upper zone so the user can watch the live avatar react while sliding! */}
+          <div
+            className="flex-1 pointer-events-auto"
+            onClick={() => setMobileSheet('none')}
+          />
+          <div
+            className="pointer-events-auto w-full max-w-lg mx-auto h-[52dvh] rounded-t-2xl overflow-hidden shadow-[0_-12px_36px_rgba(26,25,23,0.18)] border-t border-[#DFD9CE] bg-[#FAF8F4] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-center py-2 bg-white/90 shrink-0">
+              <div className="w-10 h-1 rounded-full bg-[#D7D1C5]" />
+            </div>
+            <ParamSidebar
+              className="w-full flex-1 min-h-0 bg-[#FAF8F4] flex flex-col"
+              params={params}
+              liveParams={liveParams}
+              onParamChange={handleParamChange}
+              onResetParams={handleResetParams}
+              onClose={() => setMobileSheet('none')}
+            />
+          </div>
+        </div>
+      )}
+
+      {mobileSheet === 'stage' && (
+        <div
+          data-testid="mobile-sheet-stage"
+          className="lg:hidden fixed inset-0 z-40 flex flex-col justify-end bg-[#1A1917]/35 backdrop-blur-[1px]"
+          onClick={() => setMobileSheet('none')}
+        >
+          <div
+            className="w-full max-w-lg mx-auto max-h-[80dvh] rounded-t-2xl overflow-hidden shadow-2xl border-t border-[#DFD9CE] bg-[#FAF8F4] flex flex-col pb-safe"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-center pt-2 pb-1 bg-white shrink-0">
+              <div className="w-10 h-1 rounded-full bg-[#D7D1C5]" />
+            </div>
+            <div className="px-4 py-2.5 border-b border-[#E4DFD5] bg-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-[#254EDB]" />
+                <span className="text-[13.5px] font-bold text-[#1A1917]">
+                  {t('mobile.stageSheetTitle')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileSheet('none')}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#DFD9CE] bg-[#FAF8F4] px-2.5 py-1 text-xs font-medium text-[#4C4843] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                {t('mobile.close')}
+              </button>
+            </div>
+
+            <div className="overflow-y-auto atelier-scroll p-4 space-y-4">
+              {/* Live Stage Toggles */}
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7A746C] mb-2">
+                  {t('mobile.stageToggles')}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {stageToggleButtons.map((btn) => {
+                    const Icon = btn.icon;
+                    const active = settings[btn.key];
+                    const isWarmToggle = btn.key === 'editLandmarks' || btn.key === 'showMesh';
+                    return (
+                      <button
+                        key={btn.key}
+                        type="button"
+                        onClick={() => toggleSetting(btn.key)}
+                        className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2.5 text-xs font-medium transition cursor-pointer ${
+                          active
+                            ? isWarmToggle
+                              ? 'border-[#E85D2A] bg-[#E85D2A] text-white shadow-xs'
+                              : 'border-[#1A1917] bg-[#1A1917] text-white shadow-xs'
+                            : 'border-[#E2DDD3] bg-white text-[#4C4843]'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{btn.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Backdrop Swatches */}
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7A746C] mb-2">
+                  {t('stage.backdropTitle')}
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {STAGE_SWATCHES.map((sw) => {
+                    const selected = settings.background === sw.id;
+                    return (
+                      <button
+                        key={sw.id}
+                        type="button"
+                        onClick={() => setSettings((s) => ({ ...s, background: sw.id }))}
+                        className={`flex flex-col items-center gap-1.5 rounded-xl border p-2.5 transition cursor-pointer ${
+                          selected
+                            ? 'border-[#254EDB] bg-[#EEF2FD]'
+                            : 'border-[#E2DDD3] bg-white'
+                        }`}
+                      >
+                        <span
+                          className="w-6 h-6 rounded-full"
+                          style={{
+                            backgroundColor: sw.color,
+                            border: `1.5px solid ${sw.ring}`,
+                          }}
+                        />
+                        <span className="text-[10.5px] font-medium text-[#3B3834] text-center leading-tight line-clamp-1">
+                          {getStageBgLabel(sw.id)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Import / Export & GitHub */}
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7A746C] mb-2">
+                  {t('mobile.stageFiles')}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileSheet('none');
+                      importInputRef.current?.click();
+                    }}
+                    disabled={isImporting}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DFD9CE] bg-white py-2.5 text-xs font-semibold text-[#2A2825] cursor-pointer disabled:opacity-50"
+                  >
+                    {isImporting ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    {t('header.import')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileSheet('none');
+                      handleExportZip();
+                    }}
+                    disabled={isExporting}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DFD9CE] bg-white py-2.5 text-xs font-semibold text-[#2A2825] cursor-pointer disabled:opacity-50"
+                  >
+                    {isExporting ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                    {t('header.export')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* CREATOR & DECOMPOSER STUDIO MODAL */}
       <CreatorModal

@@ -595,45 +595,47 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A1917]/45 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A1917]/45 backdrop-blur-sm p-0 sm:p-4"
       onClick={() => {
         if (!isDecomposing && !isGenerating) handleCloseModal();
       }}
     >
       <div
-        className="relative w-full max-w-5xl max-h-[90vh] rounded-2xl border border-[#DFD9CE] bg-[#FAF8F4] shadow-2xl flex flex-col overflow-hidden text-[#1A1917]"
+        className="relative w-full max-w-5xl h-dvh sm:h-auto sm:max-h-[90vh] rounded-none sm:rounded-2xl border-0 sm:border border-[#DFD9CE] bg-[#FAF8F4] shadow-2xl flex flex-col overflow-hidden text-[#1A1917]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#E5E0D6] bg-white">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#254EDB] text-white flex items-center justify-center shadow-xs">
+        <div className="flex items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4 border-b border-[#E5E0D6] bg-white shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#254EDB] text-white flex items-center justify-center shadow-xs shrink-0">
               <Sparkles className="w-4 h-4" />
             </div>
-            <div>
-              <h2 className="text-[15px] font-bold text-[#1A1917] flex items-center gap-2 flex-wrap">
-                {t('creator.title')}
-                <span className="rounded bg-[#254EDB]/10 border border-[#254EDB]/20 px-2 py-0.5 text-[10px] font-mono-num font-semibold text-[#254EDB]">
+            <div className="min-w-0">
+              <h2 className="text-[13.5px] sm:text-[15px] font-bold text-[#1A1917] flex items-center gap-2 flex-wrap leading-snug">
+                <span className="truncate">{t('creator.title')}</span>
+                <span className="hidden sm:inline-block rounded bg-[#254EDB]/10 border border-[#254EDB]/20 px-2 py-0.5 text-[10px] font-mono-num font-semibold text-[#254EDB]">
                   nano-banana-3-layer-decomposition
                 </span>
               </h2>
-              <p className="text-xs text-[#6D675F] mt-0.5">
+              <p className="hidden sm:block text-xs text-[#6D675F] mt-0.5">
                 {t('creator.subtitle')}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               onClick={onOpenSettings}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 sm:px-3 py-1.5 text-[11.5px] sm:text-xs font-medium transition cursor-pointer whitespace-nowrap ${
                 hasApiKey
                   ? 'border-[#1F8A5B]/35 bg-[#1F8A5B]/10 text-[#166A45] hover:bg-[#1F8A5B]/15'
                   : 'border-[#E85D2A]/35 bg-[#E85D2A]/10 text-[#C2471B] hover:bg-[#E85D2A]/15'
               }`}
             >
-              <KeyRound className="w-3.5 h-3.5" />
-              {hasApiKey ? t('creator.apiReady') : t('creator.configApi')}
+              <KeyRound className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">
+                {hasApiKey ? t('creator.apiReady') : t('creator.configApi')}
+              </span>
             </button>
             <button
               onClick={handleCloseModal}
@@ -645,12 +647,12 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto atelier-scroll p-6 grid grid-cols-1 lg:grid-cols-[1.08fr_0.92fr] gap-6">
+        <div className="flex-1 overflow-y-auto atelier-scroll p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-[1.08fr_0.92fr] gap-5 sm:gap-6 pb-safe">
           {/* LEFT COLUMN */}
           <div className="space-y-5">
             {/* Step 01 */}
             <div>
-              <div className="flex items-center justify-between mb-2.5 gap-2">
+              <div className="flex flex-wrap items-center justify-between mb-2.5 gap-2">
                 <span className="text-xs font-bold tracking-wider text-[#1A1917] flex items-center gap-1.5">
                   <span className="font-mono-num text-[#E85D2A]">01</span>
                   {t('creator.step1')}
