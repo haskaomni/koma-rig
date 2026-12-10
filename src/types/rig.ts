@@ -4,6 +4,8 @@ export type PartRole =
   | 'twin_tail_l'
   | 'twin_tail_r'
   | 'body'
+  | 'arm_l'
+  | 'arm_r'
   | 'skirt_front'
   | 'head_base'
   | 'eye_l'
@@ -15,6 +17,8 @@ export type PartRole =
   | 'mouth'
   | 'mouth_open'
   | 'front_hair'
+  | 'sidelock_l'
+  | 'sidelock_r'
   | 'accessory'
   | 'custom';
 
@@ -87,6 +91,8 @@ export interface RigPart {
   meshRows: number;
   physicsWeight: number; // 0..1 sway factor
   followHead: number; // 0 = body space, 1 = full head space
+  physicsGroup?: 'none' | 'hair_long' | 'hair_front' | 'arm_l' | 'arm_r' | 'accessory' | 'bust';
+  anchorSide?: 'top' | 'bottom' | 'inner' | 'center';
   source: 'nano-banana-3' | 'local-smart' | 'preset';
   promptHint?: string;
   alignmentWarning?: string;

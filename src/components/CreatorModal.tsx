@@ -23,9 +23,11 @@ import {
   decomposeCharacterStreamApi,
   detectLandmarksApi,
   generateCharacterApi,
+  getActiveApiConfig,
   regeneratePartApi,
   removeBackgroundApi,
 } from '../services/api';
+import { runRecursiveDecomposePipeline } from '../utils/recursiveDecompose';
 import { localSmartDecompose } from '../engine/localDecomposer';
 import { useI18n } from '../i18n/I18nContext';
 import type { TranslationKey } from '../i18n/translations';
@@ -406,6 +408,57 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
           return [...prev, part];
         });
       };
+
+      // Primary path: Gemini 4 Physics-First Dynamic Recursive Decomposition (Depth 2)
+      // when using a relay with native layer-decomposition model.
+      const activeCfg = getActiveApiConfig();
+      const canUseRecursive =
+        activeCfg.provider === 'relay' &&
+        Boolean(activeCfg.layerModel?.trim()) &&
+        Boolean(detectedLandmarks);
+
+      if (canUseRecursive && detectedLandmarks) {
+        const recResult = await runRecursiveDecomposePipeline({
+          sourceImageUrl: workingImage,
+          landmarks: detectedLandmarks,
+          maxDepth: 2,
+          imageSize,
+          signal: controller.signal,
+          onProgress: (info) => {
+            setProgress({
+              step: info.step,
+              total: info.total,
+              message: info.message,
+            });
+            if (info.part) {
+              upsertStreamedPart(info.part);
+            }
+          },
+        });
+
+        setProgress({
+          step: 10,
+          total: 10,
+          message: t('creator.progDoneClean', { count: recResult.parts.length }),
+        });
+
+        const newModel: AvatarModel = {
+          id: `nb3-${Date.now()}`,
+          name: displayName,
+          sourceImageUrl: workingImage,
+          width: fullW,
+          height: fullH,
+          parts: recResult.parts,
+          landmarks: detectedLandmarks,
+          createdWith: 'nano-banana-3',
+          createdAt: Date.now(),
+          modelNote: `由 Gemini 4 + Nano Banana 3 动态递归物理拆解生成（${recResult.parts.length} 层）`,
+        };
+        setStreamedParts(recResult.parts);
+        setCompletedModel(newModel);
+        onModelCreated?.(newModel);
+        return;
+      }
 
       const result = await decomposeCharacterStreamApi(
         {

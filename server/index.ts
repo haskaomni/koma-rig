@@ -15,6 +15,9 @@ import {
   detectCharacterLandmarks,
   decomposeCharacterPipeline,
   regenerateSinglePartByRole,
+  recursivePlanWithVLM,
+  recursiveDecomposeLayer,
+  recursiveEditLayer,
 } from './nanoBanana.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -349,6 +352,76 @@ app.post('/api/regenerate-part', async (req, res) => {
   } catch (err: any) {
     console.error('[API /regenerate-part]', err);
     res.status(500).json({ error: formatUpstreamError(err, '单部件重绘失败。') });
+  }
+});
+
+// Stateless Gemini-4 Recursive Decomposition Endpoints
+app.post('/api/recursive/plan', async (req, res) => {
+  const cfg = resolveProviderConfig(req);
+  const errMsg = validateConfig(cfg);
+  if (errMsg) {
+    res.status(401).json({ error: errMsg });
+    return;
+  }
+  const { mode, images, nodeMeta, depth, maxDepth } = req.body || {};
+  if (!mode || !Array.isArray(images) || images.length === 0) {
+    res.status(400).json({ error: '缺少递归规划所需图像参数。' });
+    return;
+  }
+  try {
+    const plan = await recursivePlanWithVLM(cfg, { mode, images, nodeMeta, depth, maxDepth });
+    res.json({ plan });
+  } catch (err: any) {
+    console.error('[API /recursive/plan]', err);
+    res.status(500).json({ error: formatUpstreamError(err, '视觉模型规划失败。') });
+  }
+});
+
+app.post('/api/recursive/decompose', async (req, res) => {
+  const cfg = resolveProviderConfig(req);
+  const errMsg = validateConfig(cfg);
+  if (errMsg) {
+    res.status(401).json({ error: errMsg });
+    return;
+  }
+  const { inputImage, prompt, layerDescriptions, aspectRatio, imageSize = '1K' } = req.body || {};
+  if (!inputImage || !Array.isArray(layerDescriptions) || layerDescriptions.length === 0) {
+    res.status(400).json({ error: '缺少递归拆层所需参数。' });
+    return;
+  }
+  try {
+    const out = await recursiveDecomposeLayer(cfg, {
+      inputImage,
+      prompt: prompt || 'Decompose into clean pixel-registered RGBA layers.',
+      layerDescriptions,
+      aspectRatio,
+      imageSize,
+    });
+    res.json(out);
+  } catch (err: any) {
+    console.error('[API /recursive/decompose]', err);
+    res.status(500).json({ error: formatUpstreamError(err, '多图层拆解失败。') });
+  }
+});
+
+app.post('/api/recursive/edit', async (req, res) => {
+  const cfg = resolveProviderConfig(req);
+  const errMsg = validateConfig(cfg);
+  if (errMsg) {
+    res.status(401).json({ error: errMsg });
+    return;
+  }
+  const { inputImage, prompt, aspectRatio, imageSize = '1K' } = req.body || {};
+  if (!inputImage || !prompt) {
+    res.status(400).json({ error: '缺少图层补全/清理所需参数。' });
+    return;
+  }
+  try {
+    const out = await recursiveEditLayer(cfg, { inputImage, prompt, aspectRatio, imageSize });
+    res.json(out);
+  } catch (err: any) {
+    console.error('[API /recursive/edit]', err);
+    res.status(500).json({ error: formatUpstreamError(err, '图层补全/清理失败。') });
   }
 });
 

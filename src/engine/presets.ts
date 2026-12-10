@@ -160,6 +160,8 @@ export const PART_ROLE_META: Record<
   twin_tail_l: { label: '左双马尾/侧发', color: '#a855f7', defaultZ: 15, defaultDepth: -0.48, defaultFollowHead: 0.9, defaultPhysics: 1.0 },
   twin_tail_r: { label: '右双马尾/侧发', color: '#a855f7', defaultZ: 16, defaultDepth: -0.48, defaultFollowHead: 0.9, defaultPhysics: 1.0 },
   body: { label: '身体/服装', color: '#ec4899', defaultZ: 25, defaultDepth: -0.15, defaultFollowHead: 0.08, defaultPhysics: 0.35 },
+  arm_l: { label: '左臂/衣袖', color: '#db2777', defaultZ: 21, defaultDepth: -0.22, defaultFollowHead: 0.0, defaultPhysics: 0.45 },
+  arm_r: { label: '右臂/衣袖', color: '#db2777', defaultZ: 22, defaultDepth: -0.22, defaultFollowHead: 0.0, defaultPhysics: 0.45 },
   skirt_front: { label: '前裙摆/腰饰', color: '#254edb', defaultZ: 30, defaultDepth: 0.12, defaultFollowHead: 0.0, defaultPhysics: 0.85 },
   head_base: { label: '脸部基底', color: '#f59e0b', defaultZ: 40, defaultDepth: 0.02, defaultFollowHead: 1.0, defaultPhysics: 0.0 },
   eye_l: { label: '左眼', color: '#38bdf8', defaultZ: 50, defaultDepth: 0.34, defaultFollowHead: 1.0, defaultPhysics: 0.0 },
@@ -171,6 +173,8 @@ export const PART_ROLE_META: Record<
   mouth: { label: '嘴巴', color: '#f43f5e', defaultZ: 56, defaultDepth: 0.36, defaultFollowHead: 1.0, defaultPhysics: 0.0 },
   mouth_open: { label: '张嘴图层', color: '#fb7185', defaultZ: 57, defaultDepth: 0.36, defaultFollowHead: 1.0, defaultPhysics: 0.0 },
   front_hair: { label: '前刘海/鬓角', color: '#c084fc', defaultZ: 70, defaultDepth: 0.56, defaultFollowHead: 1.0, defaultPhysics: 0.45 },
+  sidelock_l: { label: '左鬓角', color: '#c084fc', defaultZ: 72, defaultDepth: 0.58, defaultFollowHead: 1.0, defaultPhysics: 0.8 },
+  sidelock_r: { label: '右鬓角', color: '#c084fc', defaultZ: 73, defaultDepth: 0.58, defaultFollowHead: 1.0, defaultPhysics: 0.8 },
   accessory: { label: '头饰/蝴蝶结', color: '#f472b6', defaultZ: 80, defaultDepth: 0.65, defaultFollowHead: 1.0, defaultPhysics: 0.5 },
   custom: { label: '自定义部件', color: '#94a3b8', defaultZ: 60, defaultDepth: 0.1, defaultFollowHead: 0.6, defaultPhysics: 0.25 },
 };

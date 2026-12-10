@@ -41,14 +41,14 @@ export const RELAY_PRESETS = [
     baseUrl: 'https://vibeshell.ai/v1',
     layerModel: 'google/nano-banana-3-layer-decomposition',
     imageModel: 'google/gemini-nano-banana-3',
-    visionModel: 'google/gemini-3.8-flash',
+    visionModel: 'google/gemini-4-argon',
   },
   {
     label: 'OpenRouter',
     baseUrl: 'https://openrouter.ai/api/v1',
     layerModel: '',
     imageModel: 'google/gemini-nano-banana-3',
-    visionModel: 'google/gemini-3.8-flash',
+    visionModel: 'google/gemini-4-argon',
   },
 ];
 
@@ -74,7 +74,7 @@ export const PROVIDER_DEFAULTS: Record<
     baseUrl: 'https://vibeshell.ai/v1',
     layerModel: 'google/nano-banana-3-layer-decomposition',
     imageModel: 'google/gemini-nano-banana-3',
-    visionModel: 'google/gemini-3.8-flash',
+    visionModel: 'google/gemini-4-argon',
     keyUrl: 'https://vibeshell.ai/relay/',
     keyUrlLabel: '获取 VibeShell Key',
     keyPlaceholder: 'sk-vs-... 或 sk-or-v1-...',
@@ -489,6 +489,74 @@ export async function regeneratePartApi(
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data?.error || '单部件重绘失败');
+  }
+  return data;
+}
+
+export async function recursivePlanApi(
+  payload: {
+    mode: 'root' | 'inspect' | 'arm_qa';
+    images: string[];
+    nodeMeta?: { id: string; name: string; bone: string; physics: string };
+    depth?: number;
+    maxDepth?: number;
+  },
+  signal?: AbortSignal
+): Promise<{ plan: Record<string, any> }> {
+  const res = await fetch('/api/recursive/plan', {
+    method: 'POST',
+    headers: buildHeaders(),
+    body: JSON.stringify(payload),
+    signal,
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error || '视觉模型递归规划失败');
+  }
+  return data;
+}
+
+export async function recursiveDecomposeApi(
+  payload: {
+    inputImage: string;
+    prompt: string;
+    layerDescriptions: string[];
+    aspectRatio?: string;
+    imageSize?: '1K' | '2K';
+  },
+  signal?: AbortSignal
+): Promise<{ images: string[] }> {
+  const res = await fetch('/api/recursive/decompose', {
+    method: 'POST',
+    headers: buildHeaders(),
+    body: JSON.stringify(payload),
+    signal,
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error || '原生多图层拆解失败');
+  }
+  return data;
+}
+
+export async function recursiveEditApi(
+  payload: {
+    inputImage: string;
+    prompt: string;
+    aspectRatio?: string;
+    imageSize?: '1K' | '2K';
+  },
+  signal?: AbortSignal
+): Promise<{ imageUrl: string }> {
+  const res = await fetch('/api/recursive/edit', {
+    method: 'POST',
+    headers: buildHeaders(),
+    body: JSON.stringify(payload),
+    signal,
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error || '部件补全/清理失败');
   }
   return data;
 }

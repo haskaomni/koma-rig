@@ -743,17 +743,28 @@ export class Live2DWebGLRenderer {
 
     let hairAngle = 0;
     let isSkirt = false;
-    if (part.role === 'twin_tail_l') hairAngle = phys.hairL.angle;
-    else if (part.role === 'twin_tail_r') hairAngle = phys.hairR.angle;
+    let isArm = false;
+    if (part.role === 'twin_tail_l' || part.role === 'sidelock_l') hairAngle = phys.hairL.angle;
+    else if (part.role === 'twin_tail_r' || part.role === 'sidelock_r') hairAngle = phys.hairR.angle;
     else if (part.role === 'front_hair') hairAngle = phys.bangs.angle;
     else if (part.role === 'back_hair') hairAngle = phys.backHair.angle;
     else if (part.role === 'accessory') hairAngle = phys.accessory.angle;
-    else if (part.role === 'skirt_front') {
+    else if (part.role === 'arm_l' || part.role === 'arm_r' || part.physicsGroup === 'arm_l' || part.physicsGroup === 'arm_r') {
+      isArm = true;
+      const sideSign = part.role === 'arm_l' || part.physicsGroup === 'arm_l' ? 1 : -1;
+      hairAngle = (p.breath * 0.14 - bodyX * 0.22) * sideSign + phys.accessory.angle * 0.18;
+    } else if (part.role === 'skirt_front') {
       hairAngle = phys.skirtFront.angle;
       isSkirt = true;
     } else if (part.role === 'skirt_back') {
       hairAngle = phys.skirtBack.angle;
       isSkirt = true;
+    } else if (part.physicsGroup === 'hair_long') {
+      hairAngle = part.pivot.x < 0.5 ? phys.hairL.angle : phys.hairR.angle;
+    } else if (part.physicsGroup === 'hair_front') {
+      hairAngle = phys.bangs.angle;
+    } else if (part.physicsGroup === 'accessory') {
+      hairAngle = phys.accessory.angle;
     }
 
     let layerOpacity = part.opacity;
@@ -856,14 +867,33 @@ export class Live2DWebGLRenderer {
         y += p.mouthOpenY * 0.002 * headScale;
       }
 
-      // 2) Hair, Skirt & Accessory spring-damper pendulum bend (with cloth hem wind flutter)
+      // 2) Hair, Skirt, Arm & Accessory spring-damper pendulum bend (pinned strictly at part.pivot!)
       if (part.physicsWeight > 0.01 && (Math.abs(hairAngle) > 0.0001 || (isSkirt && p.wind > 0.04))) {
-        const dyRoot = Math.max(0, y - part.pivot.y);
-        const span = Math.max(0.22, (isSkirt ? 0.94 : 0.85) - part.pivot.y);
+        const isUpwardAnchor = part.anchorSide === 'bottom';
+        const dyRoot = isUpwardAnchor
+          ? Math.max(0, part.pivot.y - y)
+          : Math.max(0, y - part.pivot.y);
+        const span = isUpwardAnchor
+          ? Math.max(0.12, part.pivot.y - 0.04)
+          : Math.max(0.22, (isSkirt ? 0.94 : 0.85) - part.pivot.y);
         const tLen = Math.min(1.28, dyRoot / span);
         const bend = tLen * tLen;
 
-        if (isSkirt) {
+        if (isArm) {
+          // Gentle shoulder-joint pendulum rotation (root dome stays pinned to torso)
+          const armAng = hairAngle * 0.22 * part.physicsWeight;
+          const [arx, ary] = rotateIsotropic(
+            x,
+            y,
+            part.pivot.x,
+            part.pivot.y,
+            Math.cos(armAng),
+            Math.sin(armAng),
+            aspect
+          );
+          x = arx;
+          y = ary;
+        } else if (isSkirt) {
           const sideDist = x - part.pivot.x;
           const phaseOff = part.role === 'skirt_back' ? 1.4 : 0.0;
           const hemWaveX =
@@ -881,14 +911,18 @@ export class Live2DWebGLRenderer {
           const swayScale = 0.45 + 0.55 * headScale;
           const windRipple =
             p.wind > 0.05
-              ? Math.sin(phys.windPhase * 1.9 + y * 9.0 + (part.role === 'twin_tail_r' ? 1.1 : 0)) *
+              ? Math.sin(
+                  phys.windPhase * 1.9 +
+                    y * 9.0 +
+                    (part.role === 'twin_tail_r' || part.role === 'sidelock_r' ? 1.1 : 0)
+                ) *
                 0.0045 *
                 p.wind *
                 bend *
                 swayScale
               : 0;
           x += (hairAngle * 0.095 * bend * swayScale + windRipple) * part.physicsWeight;
-          y -= Math.abs(hairAngle) * 0.016 * bend * swayScale * part.physicsWeight;
+          y += (isUpwardAnchor ? 1 : -1) * Math.abs(hairAngle) * 0.016 * bend * swayScale * part.physicsWeight;
         }
       }
 
@@ -899,7 +933,12 @@ export class Live2DWebGLRenderer {
         y += cageDelta[1] * headBlend;
 
         const microScale = 0.55;
-        if (part.role === 'front_hair' || part.role === 'accessory') {
+        if (
+          part.role === 'front_hair' ||
+          part.role === 'sidelock_l' ||
+          part.role === 'sidelock_r' ||
+          part.role === 'accessory'
+        ) {
           x += ax * 0.055 * Rx * cornerDamp * microScale * headBlend;
           y += -ay * 0.032 * Ry * cornerDamp * microScale * headBlend;
         } else if (part.role === 'back_hair') {

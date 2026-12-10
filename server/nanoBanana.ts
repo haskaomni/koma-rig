@@ -6,7 +6,7 @@ export const DEFAULT_GOOGLE_VISION_MODEL = 'gemini-3.8-flash';
 export const DEFAULT_RELAY_BASE_URL = 'https://vibeshell.ai/v1';
 export const DEFAULT_RELAY_IMAGE_MODEL = 'google/gemini-nano-banana-3';
 export const DEFAULT_RELAY_LAYER_MODEL = 'google/nano-banana-3-layer-decomposition';
-export const DEFAULT_RELAY_VISION_MODEL = 'google/gemini-3.8-flash';
+export const DEFAULT_RELAY_VISION_MODEL = 'google/gemini-4-argon';
 
 export type ApiProviderMode = 'relay' | 'google';
 
@@ -818,37 +818,51 @@ async function invokeImageModel(
 async function invokeVisionJson(
   cfg: ProviderConfig,
   prompt: string,
-  inputImage?: string
+  inputImage?: string | string[],
+  systemPrompt?: string
 ): Promise<string> {
   const resolved = resolveEffectiveModels(cfg);
+  const images = Array.isArray(inputImage)
+    ? inputImage.filter(Boolean)
+    : inputImage
+    ? [inputImage]
+    : [];
 
   if (resolved.protocol === 'gemini') {
     const ai = createGeminiClient(cfg);
-    const contents: any = inputImage
-      ? [{ inlineData: stripDataUrl(inputImage) }, { text: prompt }]
-      : prompt;
+    const parts: any[] = [];
+    if (systemPrompt) parts.push({ text: systemPrompt });
+    for (const img of images) {
+      parts.push({ inlineData: stripDataUrl(img) });
+    }
+    parts.push({ text: prompt });
     const response = await ai.models.generateContent({
       model: resolved.visionModel,
-      contents,
-      config: { responseMimeType: 'application/json', temperature: 0.1 },
+      contents: parts.length === 1 ? prompt : parts,
+      config: { responseMimeType: 'application/json', temperature: 0.15 },
     });
     return extractTextFromGeminiResponse(response);
   }
 
   const endpoint = normalizeRelayEndpoint(resolved.baseUrl, '/chat/completions');
-  const content: any = inputImage
-    ? [
-        {
-          type: 'image_url',
-          image_url: {
-            url: inputImage.startsWith('data:')
-              ? inputImage
-              : toDataUrl(inputImage, 'image/png'),
-          },
-        },
-        { type: 'text', text: prompt },
-      ]
-    : prompt;
+  const content: any =
+    images.length > 0
+      ? [
+          { type: 'text', text: prompt },
+          ...images.map((img) => ({
+            type: 'image_url',
+            image_url: {
+              url: img.startsWith('data:') ? img : toDataUrl(img, 'image/png'),
+            },
+          })),
+        ]
+      : prompt;
+
+  const messages: any[] = [];
+  if (systemPrompt) {
+    messages.push({ role: 'system', content: systemPrompt });
+  }
+  messages.push({ role: 'user', content });
 
   const sendVision = (modelId: string) =>
     fetchJsonWithTimeout(
@@ -858,22 +872,22 @@ async function invokeVisionJson(
         headers: buildRelayHeaders(cfg, resolved.baseUrl, true),
         body: JSON.stringify({
           model: modelId,
-          temperature: 0.1,
-          messages: [{ role: 'user', content }],
+          temperature: 0.15,
+          response_format: { type: 'json_object' },
+          messages,
         }),
       },
-      60_000
+      120_000
     );
 
   let resp = await sendVision(resolved.visionModel);
-  // If relay (e.g. VibeShell) doesn't expose gemini-3.8-flash under that slug, auto-fallback to google/gemini-4-hydrogen
   if (
     !resp.ok &&
     (resp.status === 400 || resp.status === 404) &&
-    resolved.visionModel !== 'google/gemini-4-hydrogen' &&
+    resolved.visionModel !== 'google/gemini-4-neon' &&
     resolved.baseUrl.includes('vibeshell.ai')
   ) {
-    resp = await sendVision('google/gemini-4-hydrogen');
+    resp = await sendVision('google/gemini-4-neon');
   }
 
   if (!resp.ok) {
@@ -1966,4 +1980,199 @@ async function runInBatches<T, R>(
   const runners = Array.from({ length: Math.min(concurrency, items.length) }, () => next());
   await Promise.all(runners);
   return results;
+}
+
+// ============================================================================
+// Stateless Gemini-4 Physics-First Recursive Decomposition Endpoints
+// (Orchestrated by browser Canvas to stay 100% Cloudflare Workers compatible)
+// ============================================================================
+
+export interface RecursivePlanRequest {
+  mode: 'root' | 'inspect' | 'arm_qa';
+  images: string[]; // JPEG/PNG data URLs (rendered on neutral checker by client)
+  nodeMeta?: {
+    id: string;
+    name: string;
+    bone: string;
+    physics: string;
+  };
+  depth?: number;
+  maxDepth?: number;
+}
+
+export async function recursivePlanWithVLM(
+  cfg: ProviderConfig,
+  req: RecursivePlanRequest
+): Promise<Record<string, any>> {
+  let systemPrompt = '';
+  let userPrompt = '';
+
+  if (req.mode === 'root') {
+    systemPrompt =
+      'You are a master Live2D Cubism mechanical rigger who thinks strictly from FIRST PRINCIPLES of physical motion. ' +
+      'CORE LAW: Only separate parts that can move INDEPENDENTLY in 3D space. ' +
+      'Parts rigidly attached to the skull/torso MUST stay on that parent layer, and parts separated onto a movable layer MUST be completely removed from the parent layer (ZERO duplication/ghosting). ' +
+      'Adapt dynamically to THIS specific character (do NOT invent twin-tails, sidelocks, or animal ears if the character does not have them!). Output strict JSON only.';
+    userPrompt = `Inspect this character illustration and design the optimal Depth-1 coarse Live2D decomposition plan into 3 to 4 layers (ordered strictly BACK to FRONT, index 0..N-1).
+
+UNIVERSAL FIRST-PRINCIPLES RULES:
+1. Back swinging hair / tail / cape (ONLY if visible behind body/shoulders, e.g. twin-tails, long back hair, tail): Cut cleanly BELOW hair-tie/ribbon roots or behind torso. Do NOT steal the skull-hugging crown hair cap from the head!
+2. Body & outfit (\`body_outfit\`): Complete upper torso, outfit, shoulders, arms/sleeves, chest accessories, AND the FULL tall neck plug (including choker/collar) extending smoothly upward so the head can tilt/rotate without gaps.
+3. Head & face (\`head_face\`):
+   - KEEP everything rigidly attached to the skull: skull crown hair, hair-ties/ribbons, and flat forehead bangs rooted on the forehead (NEVER make the character bald!).
+   - REMOVE any independently hanging cheek-framing sidelocks or swinging ear/hair strands that you place on Layer 3, cleanly restoring cheek edges/ears underneath (ZERO ghosting!).
+   - STRICT CHIN-CUT: Terminate cleanly along the jawline and chin edge. ABSOLUTELY NO neck, NO choker, NO collarbone below the chin!
+   - Include eyes, eyebrows, nose, mouth, blush, ears.
+4. Independent foreground movable hair/ears (\`movable_front\`, ONLY include if the character has hanging cheek-framing sidelocks, swinging front strands, or prominent movable animal ears): ONLY those independently movable strands/ears — NEVER duplicate forehead bangs or skull crown hair!
+
+Output JSON schema:
+{
+  "character_summary": "short summary",
+  "decomposition_prompt": "concise English instruction enforcing mutual exclusion & zero duplication",
+  "children": [
+    {
+      "id": "back_hair_group",
+      "name": "后发/双马尾",
+      "bone": "head|body",
+      "physics": "none|hair_long|hair_front|accessory|bust",
+      "anchorSide": "top|bottom|inner|center",
+      "pivot": [0.5, 0.35],
+      "layer_description": "exact English description for layer decomposition model"
+    }
+  ]
+}`;
+  } else if (req.mode === 'inspect') {
+    const m = req.nodeMeta || { id: 'node', name: 'part', bone: 'head', physics: 'none' };
+    const depth = req.depth ?? 1;
+    const maxDepth = req.maxDepth ?? 2;
+    systemPrompt =
+      'You are a master Live2D Cubism QA & physics-first rigger inspecting an intermediate decomposed RGBA part. ' +
+      'Image 1 is the FULL original character. Image 2 is the CURRENT decomposed part on a neutral light-gray checkerboard. ' +
+      'Enforce strict physical-motion mutual exclusion and complete 3D entity integrity. Output strict JSON only.';
+    userPrompt = `Current node metadata:
+- id: ${m.id}
+- name: ${m.name}
+- bone: ${m.bone}
+- physics: ${m.physics}
+- current_depth: ${depth} / max_depth: ${maxDepth}
+
+STRICT QA & RECURSIVE SPLIT RULES:
+1. \`fix_mode\` ("none" | "cleanup" | "inpaint"):
+   - For HEAD layer: check if ANY neck/collarbone exists below the chin, OR if long hanging cheek-framing sidelocks that belong to a separate movable layer are duplicated on this head layer. If so, set \`fix_mode = "cleanup"\` and write \`fix_prompt\` to cleanly erase them while preserving skull crown hair, forehead bangs, and face 100% intact.
+   - For BODY layer: if the neck plug is missing/too short, set \`fix_mode = "inpaint"\`.
+2. \`should_split\` (MUST be false if current_depth >= max_depth, or if Image 2 is already a single atomic movable unit):
+   - Back hair / twin-tails -> split into independent hanging bundles (e.g. \`twintail_left\`, \`twintail_right\`, or keep single \`back_hair\` if it is one continuous sheet).
+   - Movable sidelocks / front movable strands -> split ONLY into the independent swinging strands (e.g. \`sidelock_left\`, \`sidelock_right\` — NEVER create a duplicate forehead bangs layer!).
+   - Head & face -> split into 5 layers BACK-to-FRONT:
+     [0] \`head_base\`: Face + ears + skull crown hair + forehead bangs + hair ribbons (NO eyes, NO eyebrows, NO mouth, NO hanging cheek sidelocks, NO neck below chin!)
+     [1] \`eye_r\` (viewer-left eye)
+     [2] \`eye_l\` (viewer-right eye)
+     [3] \`eyebrows\`
+     [4] \`mouth\`
+   - Body & outfit -> ONLY split arms if they hang cleanly at the sides (A-pose / separable). If arms are crossed over chest or tightly fused with props, keep arms on \`torso_base\`! When splitting separable arms, split BACK-to-FRONT into COMPLETE 3D PHYSICAL ENTITIES:
+     [0] \`arm_left_view\` (viewer-left FULL 3D arm/sleeve entity with a rounded puff-sleeve shoulder dome extending into the shoulder joint — NOT a flat cutout clipped along chest ruffles!)
+     [1] \`arm_right_view\` (viewer-right FULL 3D arm/sleeve entity with a rounded shoulder dome!)
+     [2] \`torso_base\` (complete symmetric torso + full tall neck plug + choker, cleanly closed along armhole seams)
+     [3] \`chest_ribbon\` (front bow/tie/pendant accessory, ONLY if present)
+3. For EVERY child, provide accurate \`anchorSide\` ("top" for hanging hair/arms/ribbons, "bottom" for upward ears/ahoge, "inner" for side wings/tails, "center" for head/eyes/mouth/torso) and normalized \`pivot: [px, py]\` in 0..1 full-canvas coords.
+
+Output JSON schema:
+{
+  "inspection_note": "brief QA summary",
+  "fix_mode": "none|cleanup|inpaint",
+  "fix_reason": "brief reason or empty",
+  "fix_prompt": "exact English edit instruction or empty",
+  "should_split": true,
+  "split_reason": "brief reason",
+  "decomposition_prompt": "overall English prompt for splitting Image 2",
+  "children": [
+    {
+      "id": "sub_id",
+      "name": "部件名",
+      "bone": "body|head|eye_l|eye_r|brow|mouth",
+      "physics": "none|hair_front|hair_long|arm_l|arm_r|accessory|bust",
+      "anchorSide": "top|bottom|inner|center",
+      "pivot": [0.5, 0.4],
+      "layer_description": "exact English layer description"
+    }
+  ]
+}`;
+  } else {
+    const m = req.nodeMeta || { id: 'arm', name: 'arm', bone: 'body', physics: 'arm_l' };
+    systemPrompt =
+      'You are a senior Live2D character artist auditing a separated arm/sleeve asset. ' +
+      'Image 1 is the full character. Image 2 is the separated arm/sleeve on a checkerboard. ' +
+      'Judge whether Image 2 is a COMPLETE 3D sleeve+arm entity with a rounded shoulder dome, or a flat cutout clipped along chest ruffles. Output strict JSON only.';
+    userPrompt = `Audit '${m.name}' (${m.id}).
+If the upper shoulder/armpit edge looks clipped, flat, jagged, or has stray chest-ruffle artifacts instead of a clean, rounded, complete 3D shoulder dome that can rotate at the shoulder joint:
+- Set \`needs_completion = true\`
+- Write a precise English \`completion_prompt\` to reshape/complete ONLY the cut upper-inner shoulder boundary into a clean rounded 3D sleeve shoulder cap matching the exact outfit fabric & shading, while keeping the outer sleeve silhouette, forearm, and exact canvas position 100% identical.
+Output JSON:
+{
+  "needs_completion": true,
+  "reason": "brief critique",
+  "completion_prompt": "exact English edit instruction"
+}`;
+  }
+
+  const rawText = await invokeVisionJson(cfg, userPrompt, req.images, systemPrompt);
+  const match = rawText.match(/\{[\s\S]*\}/);
+  if (!match) {
+    throw new Error(`VLM 未返回有效 JSON 规划：${rawText.slice(0, 200)}`);
+  }
+  return JSON.parse(match[0]);
+}
+
+export async function recursiveDecomposeLayer(
+  cfg: ProviderConfig,
+  args: {
+    inputImage: string;
+    prompt: string;
+    layerDescriptions: string[];
+    aspectRatio?: string;
+    imageSize?: '1K' | '2K';
+  }
+): Promise<{ images: string[] }> {
+  const resolved = resolveEffectiveModels(cfg);
+  if (resolved.protocol !== 'relay' || !resolved.layerModel) {
+    throw new Error('当前 API 渠道未配置多图层拆解模型（layerModel），无法执行原生递归拆层。');
+  }
+  const res = await invokeRelayLayerDecomposition(cfg, resolved.baseUrl, resolved.layerModel, {
+    inputImage: args.inputImage,
+    prompt: args.prompt,
+    layerDescriptions: args.layerDescriptions,
+    aspectRatio: args.aspectRatio,
+    imageSize: args.imageSize || '1K',
+  });
+  if (!res.ok || res.images.length === 0) {
+    throw new Error(res.error || `原生拆层返回空结果 (HTTP ${res.status})`);
+  }
+  return {
+    images: res.images.map((im) => toDataUrl(im.data, im.mimeType)),
+  };
+}
+
+export async function recursiveEditLayer(
+  cfg: ProviderConfig,
+  args: {
+    inputImage: string;
+    prompt: string;
+    aspectRatio?: string;
+    imageSize?: '1K' | '2K';
+  }
+): Promise<{ imageUrl: string }> {
+  const edited = await invokeImageModel(cfg, {
+    prompt: args.prompt,
+    inputImage: args.inputImage,
+    aspectRatio: args.aspectRatio || '1:1',
+    imageSize: args.imageSize || '1K',
+    background: 'transparent',
+  });
+  const first = edited.images[0];
+  if (!first) {
+    throw new Error('图层补全/清理未返回图像结果。');
+  }
+  return {
+    imageUrl: toDataUrl(first.data, first.mimeType),
+  };
 }

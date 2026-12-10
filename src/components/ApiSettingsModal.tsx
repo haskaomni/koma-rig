@@ -406,7 +406,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                               relay: { ...p.relay, visionModel: e.target.value },
                             }))
                           }
-                          placeholder="google/gemini-3.8-flash"
+                          placeholder="google/gemini-4-argon"
                           className="w-full rounded-lg border border-[#DCD6C9] bg-[#FAF8F4] px-2.5 py-1.5 text-xs font-mono-num text-[#1A1917] focus:border-[#254EDB] focus:bg-white focus:outline-none"
                         />
                       </div>
