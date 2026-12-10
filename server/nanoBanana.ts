@@ -412,9 +412,30 @@ async function invokeRelayLayerDecomposition(
   const ext = mimeType.includes('jpeg') ? 'jpg' : mimeType.includes('webp') ? 'webp' : 'png';
 
   const send = async (includeDescriptions: boolean) => {
+    // When `layer_descriptions` is sent as a structured field, keep `prompt` as the concise
+    // global instruction so upstream merging doesn't duplicate every layer description and
+    // blow past the 2000-char limit. Only inline `Layer 1..N` on fallback retry.
+    const effectivePrompt =
+      includeDescriptions || args.layerDescriptions.length === 0
+        ? args.prompt
+        : [
+            args.prompt,
+            ...args.layerDescriptions.map((d, i) => `Layer ${i + 1}: ${d}`),
+          ].join('\n');
+
+    const estimatedMergedLen = includeDescriptions
+      ? effectivePrompt.length +
+        args.layerDescriptions.reduce((sum, d) => sum + d.length + 12, 0)
+      : effectivePrompt.length;
+    if (estimatedMergedLen > 1800) {
+      console.warn(
+        `[LayerDecomp] Estimated merged prompt length (${estimatedMergedLen} chars) is close to/over 2000-char upstream limit`
+      );
+    }
+
     const form = new FormData();
     form.append('model', layerModel);
-    form.append('prompt', args.prompt);
+    form.append('prompt', effectivePrompt);
     form.append('image', new Blob([buffer], { type: mimeType }), `source.${ext}`);
     form.append('num_layers', String(args.layerDescriptions.length));
     if (includeDescriptions && args.layerDescriptions.length > 0) {
@@ -1138,6 +1159,9 @@ const ALIGNMENT_GUARD =
 const AMODAL_SOLID_RULE =
   'CRITICAL NO-HOLLOW / AMODAL COMPLETION RULE: This layer must be a physically COMPLETE, 100% SOLID standalone Live2D texture asset — NEVER leave hollow cutouts, cookie-cutter voids, silhouette-shaped transparent holes (such as a head/neck/body-shaped hole in back hair or hair-shaped notches in clothing/eyebrows), or missing interior chunks where foreground parts overlapped. Solidly paint and reconstruct every previously occluded interior region of this part with consistent anime colors, soft inner shadows, and lineart so rotating or animating the part in Live2D never exposes empty gaps.';
 
+const LAYER_DECOMP_RULE =
+  '1:1 pixel-registered full-canvas transparent RGBA layers for Live2D (no crop/zoom/shift). Each layer must be 100% SOLID and amodally completed behind occluders with matching anime shading — zero hollow cutouts or gaps.';
+
 function getPartSpecs(hasTwinTails: boolean): PartSpec[] {
   return [
     {
@@ -1559,16 +1583,15 @@ export async function decomposeCharacterPipeline(
 
     const coreRoles: PartRole[] = ['back_hair', 'body', 'head_base', 'front_hair'];
     const coreLayerDescriptions = [
-      'COMPLETE SOLID curtain of ALL back hair & side twin-tails hanging behind the head, neck, and torso — fill the entire center behind the head and body with continuous solid hair strands and inner shadow (ZERO hollow head/body-shaped cutout hole).',
-      'COMPLETE SOLID body & outfit with an ELONGATED LIVE2D NECK PLUG: extend the neck cylinder substantially upward by ~50% past the original chin height (smooth rounded dome skin top reaching behind the lower face so tilting/nodding the head ±30° never leaves a gap), plus collar/choker ribbon, shoulders, outfit, and arms with head and ALL hair removed (ZERO hair-shaped cutouts).',
-      'COMPLETE SOLID oval head and face keeping the character’s open eyes, eyebrows, nose, cheek blush, ears, and neutral closed mouth intact, removing front bangs and hair, and cutting RAZOR-CLEAN along the bottom jawline/chin outline with ZERO neck skin, ZERO neck stump, and ZERO throat shadow below the chin (100% transparent immediately beneath the chin line).',
-      'COMPLETE SOLID front hair bangs, crown top hair, headpiece/hairpins, and face-framing side cheek locks ONLY (NO collar ribbon, NO body, NO face, NO back hair).',
+      'SOLID back hair & side twin-tails behind head/neck/torso; fill center behind head/body with continuous hair strands & inner shadow (no hollow hole).',
+      'SOLID body, outfit, collar/choker, shoulders & arms with head/all hair removed; ELONGATED NECK PLUG extending ~50% above chin with smooth rounded dome top (no hair cutouts).',
+      'SOLID oval head & face keeping eyes, brows, nose, blush, ears & closed mouth; remove bangs/hair; cut razor-clean at jawline/chin with ZERO neck or throat shadow below chin.',
+      'SOLID front bangs, crown top hair, headpiece/hairpins & cheek-framing side locks only (no collar, body, face, or back hair).',
     ];
+    const coreDecompPrompt = `Decompose this anime character into 4 ordered layers. ${LAYER_DECOMP_RULE}`;
     const coreMultiPrompt = [
-      'Decompose this anime character illustration into exactly 4 pixel-registered, 100% SOLID (non-hollow, amodally completed) full-canvas transparent RGBA layers for Live2D rigging, in this exact order:',
+      coreDecompPrompt,
       ...coreLayerDescriptions.map((d, idx) => `Layer ${idx + 1}: ${d}`),
-      AMODAL_SOLID_RULE,
-      ALIGNMENT_GUARD,
     ].join('\n');
 
     // Primary path: dedicated `google/nano-banana-3-layer-decomposition` model with `layer_descriptions`
@@ -1576,7 +1599,7 @@ export async function decomposeCharacterPipeline(
       try {
         const ldRes = await invokeRelayLayerDecomposition(cfg, resolved.baseUrl, layerModelId, {
           inputImage: sourceImage,
-          prompt: coreMultiPrompt,
+          prompt: coreDecompPrompt,
           layerDescriptions: coreLayerDescriptions,
           aspectRatio: options.aspectRatio,
           imageSize,
@@ -1729,37 +1752,32 @@ export async function decomposeCharacterPipeline(
 
       const structureDescriptions: string[] = hasTwinTails
         ? [
-            'COMPLETE SOLID rear back hair curtain hanging behind the head, neck, and shoulders — fill the entire center behind the head and body with continuous solid hair strands and inner shadow (ZERO hollow cutout hole; exclude side twin-tails, body, face, and front bangs).',
-            'LEFT-SIDE twin-tail / long side hair bundle and its left hair tie/ribbon ONLY (on the left half of the image), solidly reconstructing strands hidden behind shoulders or arms.',
-            'RIGHT-SIDE twin-tail / long side hair bundle and its right hair tie/ribbon ONLY (on the right half of the image), solidly reconstructing strands hidden behind shoulders or arms.',
-            'COMPLETE SOLID body & outfit with an ELONGATED LIVE2D NECK PLUG: extend the neck cylinder substantially upward by ~50% well past the original chin height into the hidden lower-face region (smooth rounded dome skin top, soft vertical shading, so tilting/nodding the head ±30° never detaches or exposes a gap), plus collar/choker ribbon, shoulders, outfit, arms, and body with head and ALL hair removed (ZERO hair-shaped cutouts).',
-            'COMPLETE SOLID front hair bangs, crown top hair, headpiece/flowers, and face-framing cheek locks ONLY (NO collar ribbon, NO body, NO face, NO back hair, NO rear twin-tails).',
+            'SOLID rear back hair behind head/neck/shoulders; fill center behind head/body with continuous hair & inner shadow (no hollow hole; exclude twin-tails, body, face, bangs).',
+            'LEFT twin-tail / long side hair bundle & left hair tie/ribbon only (left half of canvas), solidly completing strands hidden behind shoulders/arms.',
+            'RIGHT twin-tail / long side hair bundle & right hair tie/ribbon only (right half of canvas), solidly completing strands hidden behind shoulders/arms.',
+            'SOLID body, outfit, collar/choker, shoulders & arms with head/all hair removed; ELONGATED NECK PLUG extending ~50% above chin into hidden lower-face with smooth rounded dome top (no hair cutouts).',
+            'SOLID front bangs, crown top hair, headpiece/flowers & cheek-framing side locks only (no collar, body, face, back hair, or twin-tails).',
           ]
         : [
-            'COMPLETE SOLID rear back hair curtain hanging behind the head, neck, and shoulders — fill the entire center behind the head and body with continuous solid hair strands and inner shadow (ZERO hollow cutout hole).',
-            'COMPLETE SOLID body & outfit with an ELONGATED LIVE2D NECK PLUG: extend the neck cylinder substantially upward by ~50% well past the original chin height into the hidden lower-face region (smooth rounded dome skin top, soft vertical shading, so tilting/nodding the head ±30° never detaches or exposes a gap), plus collar/choker ribbon, shoulders, outfit, arms, and body with head and ALL hair removed (ZERO hair-shaped cutouts).',
-            'COMPLETE SOLID front hair bangs, crown top hair, headpiece/flowers, and face-framing cheek locks ONLY (NO collar ribbon, NO body, NO face, NO back hair).',
+            'SOLID rear back hair behind head/neck/shoulders; fill center behind head/body with continuous hair & inner shadow (no hollow hole).',
+            'SOLID body, outfit, collar/choker, shoulders & arms with head/all hair removed; ELONGATED NECK PLUG extending ~50% above chin into hidden lower-face with smooth rounded dome top (no hair cutouts).',
+            'SOLID front bangs, crown top hair, headpiece/flowers & cheek-framing side locks only (no collar, body, face, or back hair).',
           ];
 
       const facialRoles: PartRole[] = ['head_base', 'eye_l', 'eye_r', 'eyebrows', 'mouth'];
       const facialDescriptions: string[] = [
-        'COMPLETE 100% SOLID bald oval head & face skin base ONLY (smooth forehead, temples, cheeks, ears, crisp V-shaped jawline and chin, subtle nose dot and cheek blush) — NO eyes, NO eyebrows, NO mouth, NO bangs/hair; CRITICAL ZERO-NECK RULE: cut razor-clean strictly along the bottom jawline & chin contour with ABSOLUTELY ZERO neck skin, ZERO neck stump, and ZERO throat shadow hanging below the chin (100% transparent immediately beneath the chin line).',
-        'Single LEFT eye ONLY (on the left side of the image: upper/lower eyelashes, complete white sclera, colored iris, highlights — NO skin, NO eyebrow, NO hair, NO right eye).',
-        'Single RIGHT eye ONLY (on the right side of the image: upper/lower eyelashes, complete white sclera, colored iris, highlights — NO skin, NO eyebrow, NO hair, NO left eye).',
-        'Both eyebrows ONLY (smooth continuous strokes matching character brow color, completing any portion hidden behind bangs — NO skin, NO eyes, NO hair).',
-        'Character’s neutral closed mouth line ONLY (clean stroke at exact mouth coordinates — everything else 100% transparent).',
+        'SOLID bald oval head & face skin base only (smooth forehead, cheeks, ears, crisp jawline/chin, subtle nose & blush) — no eyes, brows, mouth, or hair; cut razor-clean at jawline/chin with ZERO neck or throat shadow below chin.',
+        'Single LEFT eye only (left side of image: full lashes, white sclera, iris, highlights; complete any bang-occluded part; no skin, brow, hair, or right eye).',
+        'Single RIGHT eye only (right side of image: full lashes, white sclera, iris, highlights; complete any bang-occluded part; no skin, brow, hair, or left eye).',
+        'Both eyebrows only (smooth continuous strokes matching brow color, completing parts behind bangs; no skin, eyes, or hair).',
+        'Neutral closed mouth line only at exact mouth coordinates (everything else transparent).',
       ];
 
       const runStructureTrack = async (): Promise<void> => {
         try {
           const res = await invokeRelayLayerDecomposition(cfg, resolved.baseUrl, layerModelId, {
             inputImage: sourceImage,
-            prompt: [
-              `Decompose this anime character illustration into exactly ${structureRoles.length} pixel-registered, 100% SOLID full-canvas transparent RGBA layers for Live2D rigging:`,
-              ...structureDescriptions.map((d, i) => `Layer ${i + 1}: ${d}`),
-              AMODAL_SOLID_RULE,
-              ALIGNMENT_GUARD,
-            ].join('\n'),
+            prompt: `Decompose this anime character into ${structureRoles.length} ordered layers. ${LAYER_DECOMP_RULE}`,
             layerDescriptions: structureDescriptions,
             aspectRatio: options.aspectRatio,
             imageSize,
@@ -1796,12 +1814,7 @@ export async function decomposeCharacterPipeline(
         try {
           const res = await invokeRelayLayerDecomposition(cfg, resolved.baseUrl, layerModelId, {
             inputImage: faceInput,
-            prompt: [
-              `Decompose this anime character portrait into exactly ${facialRoles.length} pixel-registered full-canvas transparent RGBA layers for Live2D facial rigging:`,
-              ...facialDescriptions.map((d, i) => `Layer ${i + 1}: ${d}`),
-              AMODAL_SOLID_RULE,
-              ALIGNMENT_GUARD,
-            ].join('\n'),
+            prompt: `Decompose this anime portrait into ${facialRoles.length} ordered Live2D facial layers. ${LAYER_DECOMP_RULE}`,
             layerDescriptions: facialDescriptions,
             aspectRatio: faceAspect,
             imageSize,
