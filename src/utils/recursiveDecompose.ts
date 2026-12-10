@@ -17,6 +17,35 @@ export interface RecursiveNodeSpec {
   layer_description: string;
 }
 
+export interface RecursiveDecomposeCheckpoint {
+  sourceImageUrl: string;
+  workingImage?: string;
+  landmarks?: AvatarLandmarks;
+  rootPlan?: {
+    decomposition_prompt?: string;
+    children: RecursiveNodeSpec[];
+  };
+  d1DataUrls?: string[];
+  completedBranches: Record<number, RigPart[]>;
+  completedExprParts: Record<string, RigPart>;
+}
+
+/**
+ * Detect billing / quota / insufficient-balance errors so we pause cleanly,
+ * preserve all completed checkpoint parts, and prompt the user to top up & resume.
+ */
+export function isQuotaOrBillingError(errOrMsg: unknown): boolean {
+  const msg =
+    typeof errOrMsg === 'string'
+      ? errOrMsg
+      : errOrMsg instanceof Error
+      ? errOrMsg.message
+      : String(errOrMsg || '');
+  return /\b402\b|insufficient|quota|credit|balance|payment\s*required|billing|exceeded|out\s*of\s*funds|余额|额度|欠费|充值|积分不足|配额/i.test(
+    msg
+  );
+}
+
 interface AlphaStats {
   bbox: { x0: number; y0: number; x1: number; y1: number } | null;
   nonEmptyPixels: number;
@@ -399,10 +428,19 @@ export async function runRecursiveDecomposePipeline(options: {
   landmarks: AvatarLandmarks;
   maxDepth?: number;
   imageSize?: '1K' | '2K';
+  checkpoint?: RecursiveDecomposeCheckpoint;
   signal?: AbortSignal;
   onProgress: (info: { step: number; total: number; message: string; part?: RigPart }) => void;
 }): Promise<{ parts: RigPart[] }> {
-  const { sourceImageUrl, landmarks, maxDepth = 2, imageSize = '1K', signal, onProgress } = options;
+  const {
+    sourceImageUrl,
+    landmarks,
+    maxDepth = 2,
+    imageSize = '1K',
+    checkpoint,
+    signal,
+    onProgress,
+  } = options;
   const checkAbort = () => {
     if (signal?.aborted) {
       const err = new Error('Aborted');
@@ -418,59 +456,76 @@ export async function runRecursiveDecomposePipeline(options: {
   const rootCheckerJpeg = await renderOnCheckerJpeg(sourceImageUrl, 768);
   const totalSteps = 10;
 
-  // Step 1: Depth-0 Root Planning with Gemini 4
+  // Step 1: Depth-0 Root Planning with Gemini 4 (resumable from checkpoint)
   checkAbort();
-  onProgress({
-    step: 1,
-    total: totalSteps,
-    message: 'Gemini 4 正在按物理可动第一性原理分析角色结构并规划顶层拆分...',
-  });
-  const rootPlanRes = await recursivePlanApi(
-    { mode: 'root', images: [rootCheckerJpeg], depth: 0, maxDepth },
-    signal
-  );
-  const rootPlan = rootPlanRes.plan || {};
-  const d1Specs: RecursiveNodeSpec[] = Array.isArray(rootPlan.children) ? rootPlan.children : [];
-  if (d1Specs.length < 2) {
-    throw new Error('视觉模型未能生成有效的顶层拆解规划');
+  let rootPlan = checkpoint?.rootPlan;
+  if (!rootPlan) {
+    onProgress({
+      step: 1,
+      total: totalSteps,
+      message: 'Gemini 4 正在按物理可动第一性原理分析角色结构并规划顶层拆分...',
+    });
+    const rootPlanRes = await recursivePlanApi(
+      { mode: 'root', images: [rootCheckerJpeg], depth: 0, maxDepth },
+      signal
+    );
+    const rawPlan = rootPlanRes.plan || {};
+    const children: RecursiveNodeSpec[] = Array.isArray(rawPlan.children) ? rawPlan.children : [];
+    if (children.length < 2) {
+      throw new Error('视觉模型未能生成有效的顶层拆解规划');
+    }
+    rootPlan = {
+      decomposition_prompt: rawPlan.decomposition_prompt,
+      children,
+    };
+    if (checkpoint) checkpoint.rootPlan = rootPlan;
+  }
+  const d1Specs = rootPlan.children;
+
+  // Step 2: Depth-1 Native Layer Decomposition (resumable from checkpoint)
+  checkAbort();
+  let d1DataUrls = checkpoint?.d1DataUrls;
+  if (!d1DataUrls || d1DataUrls.length === 0) {
+    onProgress({
+      step: 2,
+      total: totalSteps,
+      message: `正在调用原生多图层模型拆出 ${d1Specs.length} 个顶层物理区域（${d1Specs.map((s) => s.name).join('、')}）...`,
+    });
+    const d1Decomp = await recursiveDecomposeApi(
+      {
+        inputImage: sourceImageUrl,
+        prompt:
+          rootPlan.decomposition_prompt ||
+          `Decompose character into ${d1Specs.length} mutually exclusive pixel-registered RGBA layers.`,
+        layerDescriptions: d1Specs.map((s) => s.layer_description),
+        aspectRatio: fullAr,
+        imageSize,
+      },
+      signal
+    );
+    d1DataUrls = d1Decomp.images;
+    if (checkpoint) checkpoint.d1DataUrls = d1DataUrls;
   }
 
-  // Step 2: Depth-1 Native Layer Decomposition
-  checkAbort();
-  onProgress({
-    step: 2,
-    total: totalSteps,
-    message: `正在调用原生多图层模型拆出 ${d1Specs.length} 个顶层物理区域（${d1Specs.map((s) => s.name).join('、')}）...`,
-  });
-  const d1Decomp = await recursiveDecomposeApi(
-    {
-      inputImage: sourceImageUrl,
-      prompt:
-        rootPlan.decomposition_prompt ||
-        `Decompose character into ${d1Specs.length} mutually exclusive pixel-registered RGBA layers.`,
-      layerDescriptions: d1Specs.map((s) => s.layer_description),
-      aspectRatio: fullAr,
-      imageSize,
-    },
-    signal
-  );
-
   const d1Canvases = await Promise.all(
-    d1Decomp.images.map((url) => imageUrlToCanvas(url, fullW, fullH))
+    d1DataUrls.map((url) => imageUrlToCanvas(url, fullW, fullH))
   );
 
   // Step 3: Parallel Depth-1 Inspection, Cleanup/Completion & Depth-2 Recursive Refinement
   checkAbort();
+  const pendingBranches = d1Canvases.filter((_, idx) => !checkpoint?.completedBranches[idx]).length;
   onProgress({
     step: 4,
     total: totalSteps,
-    message: `Gemini 4 正在并行审片 ${d1Canvases.length} 个顶层区域并递归细化五官、发束与三维手臂实体...`,
+    message:
+      pendingBranches < d1Canvases.length
+        ? `已从断点恢复 ${d1Canvases.length - pendingBranches} 个已完成分支，正在继续细化剩余 ${pendingBranches} 个区域...`
+        : `Gemini 4 正在并行审片 ${d1Canvases.length} 个顶层区域并递归细化五官、发束与三维手臂实体...`,
   });
 
   const collectedParts: RigPart[] = [];
-  const zStep = 100 / Math.max(1, d1Canvases.length); // Keep zIndex nicely in 0..100 scale (blush draws at z=45)
+  const zStep = 100 / Math.max(1, d1Canvases.length);
 
-  // Map Depth-1 branches to canonical Live2D Z bands so blush (z=45) always lands cleanly on head_base!
   const getBranchZBand = (spec: RecursiveNodeSpec, idx: number): [number, number] => {
     const id = (spec.id || '').toLowerCase();
     const bone = (spec.bone || '').toLowerCase();
@@ -494,6 +549,23 @@ export async function runRecursiveDecomposePipeline(options: {
   await Promise.all(
     d1Canvases.map(async (nodeCanvas, branchIdx) => {
       checkAbort();
+
+      // Resume: reuse already-completed branch directly without re-spending quota!
+      const cachedBranchParts = checkpoint?.completedBranches[branchIdx];
+      if (cachedBranchParts && cachedBranchParts.length > 0) {
+        collectedParts.push(...cachedBranchParts);
+        finishedBranches++;
+        for (const p of cachedBranchParts) {
+          onProgress({
+            step: 4 + Math.min(4, finishedBranches),
+            total: totalSteps,
+            message: `已复用断点部件：${p.name}`,
+            part: p,
+          });
+        }
+        return;
+      }
+
       const spec: RecursiveNodeSpec = d1Specs[branchIdx] || {
         id: `d1_${branchIdx}`,
         name: `区域 ${branchIdx + 1}`,
@@ -503,7 +575,10 @@ export async function runRecursiveDecomposePipeline(options: {
       };
       const [zStart, zEnd] = getBranchZBand(spec, branchIdx);
       const stats = scanAlphaStats(nodeCanvas);
-      if (stats.nonEmptyPixels < 30) return;
+      if (stats.nonEmptyPixels < 30) {
+        if (checkpoint) checkpoint.completedBranches[branchIdx] = [];
+        return;
+      }
 
       let workingCanvas = nodeCanvas;
       const nodeCheckerJpeg = await renderOnCheckerJpeg(nodeCanvas.toDataURL('image/png'), 640);
@@ -522,7 +597,8 @@ export async function runRecursiveDecomposePipeline(options: {
           signal
         );
         decision = planRes.plan || { should_split: false };
-      } catch {
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || isQuotaOrBillingError(err)) throw err;
         decision = { should_split: false };
       }
       checkAbort();
@@ -548,8 +624,8 @@ export async function runRecursiveDecomposePipeline(options: {
             fixMode === 'inpaint'
               ? preserveOriginalPixelsCanvas(workingCanvas, fixedFull)
               : fixedFull;
-        } catch {
-          // Safe fallback to original nodeCanvas
+        } catch (err: any) {
+          if (err?.name === 'AbortError' || isQuotaOrBillingError(err)) throw err;
         }
       }
       checkAbort();
@@ -566,6 +642,7 @@ export async function runRecursiveDecomposePipeline(options: {
       if (!shouldSplit) {
         const part = buildRigPartFromLeaf(spec, workingCanvas, (zStart + zEnd) * 0.5, landmarks);
         collectedParts.push(part);
+        if (checkpoint) checkpoint.completedBranches[branchIdx] = [part];
         finishedBranches++;
         onProgress({
           step: 4 + Math.min(4, finishedBranches),
@@ -597,8 +674,8 @@ export async function runRecursiveDecomposePipeline(options: {
             roi ? uncropRoiToFullCanvas(u, roi) : imageUrlToCanvas(u, fullW, fullH)
           )
         );
-      } catch {
-        // Safe fallback to parent layer so the character never breaks
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || isQuotaOrBillingError(err)) throw err;
         const fallbackPart = buildRigPartFromLeaf(
           spec,
           workingCanvas,
@@ -606,6 +683,7 @@ export async function runRecursiveDecomposePipeline(options: {
           landmarks
         );
         collectedParts.push(fallbackPart);
+        if (checkpoint) checkpoint.completedBranches[branchIdx] = [fallbackPart];
         finishedBranches++;
         onProgress({
           step: 4 + Math.min(4, finishedBranches),
@@ -617,7 +695,6 @@ export async function runRecursiveDecomposePipeline(options: {
       }
       checkAbort();
 
-      // Filter only truly empty layers (>= 25px preserves tiny eyebrows & mouth!)
       const validPairs: Array<{ cSpec: RecursiveNodeSpec; canvas: HTMLCanvasElement }> = [];
       for (let i = 0; i < subCanvases.length; i++) {
         const sStats = scanAlphaStats(subCanvases[i]);
@@ -644,6 +721,7 @@ export async function runRecursiveDecomposePipeline(options: {
           landmarks
         );
         collectedParts.push(fallbackPart);
+        if (checkpoint) checkpoint.completedBranches[branchIdx] = [fallbackPart];
         finishedBranches++;
         onProgress({
           step: 4 + Math.min(4, finishedBranches),
@@ -654,7 +732,7 @@ export async function runRecursiveDecomposePipeline(options: {
         return;
       }
 
-      // Parallel 3D Arm Entity QA & Shoulder Dome Completion
+      const branchParts: RigPart[] = [];
       const subStep = (zEnd - zStart) / validPairs.length;
       await Promise.all(
         validPairs.map(async ({ cSpec, canvas: subCanvas }, subIdx) => {
@@ -705,12 +783,11 @@ export async function runRecursiveDecomposePipeline(options: {
                   ? await uncropRoiToFullCanvas(editRes.imageUrl, armRoi)
                   : await imageUrlToCanvas(editRes.imageUrl, fullW, fullH);
               }
-            } catch {
-              // Keep subCanvas on QA/edit error
+            } catch (err: any) {
+              if (err?.name === 'AbortError' || isQuotaOrBillingError(err)) throw err;
             }
           }
 
-          // Assign exact Live2D Z-order (head_base at 40, eyes/brows/mouth above blush 45)
           let zVal = zStart + (subIdx + 0.5) * subStep;
           const previewRole = inferRoleFromNode(cSpec, { x: 0.5, y: 0.5 });
           if (previewRole === 'head_base') zVal = 40;
@@ -720,6 +797,7 @@ export async function runRecursiveDecomposePipeline(options: {
           else if (previewRole === 'eyebrows') zVal = 58;
 
           const part = buildRigPartFromLeaf(cSpec, finalCanvas, zVal, landmarks);
+          branchParts.push(part);
           collectedParts.push(part);
           onProgress({
             step: 4 + Math.min(4, finishedBranches),
@@ -730,11 +808,12 @@ export async function runRecursiveDecomposePipeline(options: {
         })
       );
 
+      if (checkpoint) checkpoint.completedBranches[branchIdx] = branchParts;
       finishedBranches++;
     })
   );
 
-  // Step 4: Parallel Differential Expression Layers (Closed Eyes + Open Mouth)
+  // Step 4: Parallel Differential Expression Layers (Closed Eyes + Open Mouth, resumable)
   checkAbort();
   onProgress({
     step: 9,
@@ -748,6 +827,17 @@ export async function runRecursiveDecomposePipeline(options: {
   ];
   await Promise.all(
     exprRoles.map(async ({ role, z }) => {
+      const cachedExpr = checkpoint?.completedExprParts[role];
+      if (cachedExpr) {
+        collectedParts.push(cachedExpr);
+        onProgress({
+          step: 9,
+          total: totalSteps,
+          message: `已复用断点差分：${cachedExpr.name}`,
+          part: cachedExpr,
+        });
+        return;
+      }
       try {
         const res = await regeneratePartApi(
           {
@@ -761,14 +851,15 @@ export async function runRecursiveDecomposePipeline(options: {
         );
         const exprPart: RigPart = { ...res.part, zIndex: z };
         collectedParts.push(exprPart);
+        if (checkpoint) checkpoint.completedExprParts[role] = exprPart;
         onProgress({
           step: 9,
           total: totalSteps,
           message: `表情差分已就绪：${exprPart.name}`,
           part: exprPart,
         });
-      } catch {
-        // Optional differential expressions never block core rig
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || isQuotaOrBillingError(err)) throw err;
       }
     })
   );

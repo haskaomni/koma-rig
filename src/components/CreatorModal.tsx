@@ -15,11 +15,14 @@ import {
   ClipboardPaste,
   Copy,
   Square,
+  ExternalLink,
+  Play,
 } from 'lucide-react';
 import type { AvatarLandmarks, AvatarModel, RectNorm, RigPart, UploadDraftRecord } from '../types/rig';
 import { CHARACTER_PROMPT_PRESETS } from '../engine/presets';
 import { BUILTIN_PRESET_MODELS } from '../engine/defaultPreset';
 import {
+  PROVIDER_DEFAULTS,
   decomposeCharacterStreamApi,
   detectLandmarksApi,
   generateCharacterApi,
@@ -27,7 +30,11 @@ import {
   regeneratePartApi,
   removeBackgroundApi,
 } from '../services/api';
-import { runRecursiveDecomposePipeline } from '../utils/recursiveDecompose';
+import {
+  isQuotaOrBillingError,
+  runRecursiveDecomposePipeline,
+  type RecursiveDecomposeCheckpoint,
+} from '../utils/recursiveDecompose';
 import { localSmartDecompose } from '../engine/localDecomposer';
 import { useI18n } from '../i18n/I18nContext';
 import type { TranslationKey } from '../i18n/translations';
@@ -108,7 +115,19 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const checkpointRef = useRef<RecursiveDecomposeCheckpoint | null>(null);
   const [copiedError, setCopiedError] = useState(false);
+  const [isQuotaError, setIsQuotaError] = useState(false);
+  const [hasResumableCheckpoint, setHasResumableCheckpoint] = useState(false);
+
+  // Clear saved checkpoint whenever user switches to a different source illustration
+  useEffect(() => {
+    if (checkpointRef.current && checkpointRef.current.sourceImageUrl !== sourceImageUrl) {
+      checkpointRef.current = null;
+      setHasResumableCheckpoint(false);
+      setIsQuotaError(false);
+    }
+  }, [sourceImageUrl]);
 
   const inspectImageMeta = useCallback(
     (url: string, onLoaded?: (dims: { w: number; h: number }) => void) => {
@@ -280,14 +299,28 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
     }
   };
 
-  const handleStartDecompose = async () => {
+  const handleStartDecompose = async (resume = false) => {
     if (!sourceImageUrl) {
       setErrorMsg(t('creator.errNeedSource'));
       return;
     }
+    const canResume =
+      resume &&
+      Boolean(checkpointRef.current) &&
+      checkpointRef.current?.sourceImageUrl === sourceImageUrl;
+
     setErrorMsg(null);
+    setIsQuotaError(false);
     setIsDecomposing(true);
-    setStreamedParts([]);
+    if (!canResume) {
+      setStreamedParts([]);
+      checkpointRef.current = {
+        sourceImageUrl,
+        completedBranches: {},
+        completedExprParts: {},
+      };
+      setHasResumableCheckpoint(false);
+    }
     setCompletedModel(null);
 
     const displayName = characterName.trim() || t('creator.defaultCustomName');
@@ -302,6 +335,8 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         setProgress({ step: 3, total: 3, message: t('creator.progLocal3', { count: model.parts.length }) });
         setCompletedModel(model);
         onModelCreated?.(model);
+        checkpointRef.current = null;
+        setHasResumableCheckpoint(false);
         return;
       }
 
@@ -311,11 +346,12 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
 
       const controller = new AbortController();
       abortRef.current = controller;
+      const ckpt = checkpointRef.current!;
 
       const totalSteps = 12;
-      let workingImage = sourceImageUrl;
+      let workingImage = ckpt.workingImage || sourceImageUrl;
 
-      if (removeBgFirst) {
+      if (removeBgFirst && !ckpt.workingImage) {
         setProgress({
           step: 0,
           total: totalSteps,
@@ -326,33 +362,35 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
           controller.signal
         );
         workingImage = bgRes.imageUrl;
+        ckpt.workingImage = workingImage;
+      } else if (!ckpt.workingImage) {
+        ckpt.workingImage = workingImage;
       }
 
       // Measure actual working dimensions & aspect ratio
       const fullAspectRatio = computeNearestAspectRatio(sourceDims.w, sourceDims.h);
 
-      // Step 1: Detect landmarks upfront so full-body / small-head images can automatically
-      // extract facial layers in a strictly 1:1 Head ROI crop (preventing AI zoom/recenter drift).
-      setProgress({
-        step: 1,
-        total: totalSteps,
-        message: t('creator.progLandmarks'),
-      });
-
-      let detectedLandmarks: AvatarLandmarks | undefined;
+      let detectedLandmarks: AvatarLandmarks | undefined = ckpt.landmarks;
       let detectedHasTwinTails: boolean | undefined;
       let headRoiCrop: HeadRoiCrop | null = null;
       let roiLandmarks: AvatarLandmarks | undefined;
 
-      try {
-        const lmRes = await detectLandmarksApi({ imageUrl: workingImage }, controller.signal);
-        detectedLandmarks = lmRes.landmarks;
-        detectedHasTwinTails = lmRes.hasTwinTails;
+      if (!detectedLandmarks) {
+        setProgress({
+          step: 1,
+          total: totalSteps,
+          message: t('creator.progLandmarks'),
+        });
+        try {
+          const lmRes = await detectLandmarksApi({ imageUrl: workingImage }, controller.signal);
+          detectedLandmarks = lmRes.landmarks;
+          detectedHasTwinTails = lmRes.hasTwinTails;
+          ckpt.landmarks = detectedLandmarks;
 
-        if (shouldUseHeadRoi(lmRes.landmarks, Boolean(lmRes.isFallback))) {
-          setProgress({
-            step: 1,
-            total: totalSteps,
+          if (shouldUseHeadRoi(lmRes.landmarks, Boolean(lmRes.isFallback))) {
+            setProgress({
+              step: 1,
+              total: totalSteps,
             message: t('creator.progHeadRoi'),
           });
           headRoiCrop = await buildHeadRoiCrop(workingImage, lmRes.landmarks);
@@ -379,8 +417,9 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
           }
         }
       } catch (lmErr: any) {
-        if (lmErr?.name === 'AbortError') throw lmErr;
+        if (lmErr?.name === 'AbortError' || isQuotaOrBillingError(lmErr)) throw lmErr;
         // Let /api/decompose run its built-in landmark detection fallback
+      }
       }
 
       const fullW = headRoiCrop?.fullWidth || sourceDims.w || 1024;
@@ -423,6 +462,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
           landmarks: detectedLandmarks,
           maxDepth: 2,
           imageSize,
+          checkpoint: ckpt,
           signal: controller.signal,
           onProgress: (info) => {
             setProgress({
@@ -457,6 +497,9 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         setStreamedParts(recResult.parts);
         setCompletedModel(newModel);
         onModelCreated?.(newModel);
+        checkpointRef.current = null;
+        setHasResumableCheckpoint(false);
+        setIsQuotaError(false);
         return;
       }
 
@@ -624,12 +667,20 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
       setStreamedParts(verifiedParts);
       setCompletedModel(newModel);
       onModelCreated?.(newModel);
+      checkpointRef.current = null;
+      setHasResumableCheckpoint(false);
+      setIsQuotaError(false);
     } catch (err: any) {
       if (err?.name === 'AbortError') {
         setProgress(null);
         setErrorMsg(t('creator.errAborted'));
+        setHasResumableCheckpoint(Boolean(checkpointRef.current));
       } else {
-        setErrorMsg(err?.message || t('creator.errDecomposeFailed'));
+        const msg = err?.message || t('creator.errDecomposeFailed');
+        const quotaHit = isQuotaOrBillingError(err);
+        setIsQuotaError(quotaHit);
+        setHasResumableCheckpoint(Boolean(checkpointRef.current));
+        setErrorMsg(msg);
       }
     } finally {
       abortRef.current = null;
@@ -992,33 +1043,79 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
             </div>
 
             {errorMsg && (
-              <div className="rounded-xl border border-[#E85D2A]/35 bg-[#E85D2A]/10 p-3 flex items-start gap-2 text-xs text-[#9A3412]">
-                <AlertCircle className="w-4 h-4 text-[#E85D2A] shrink-0 mt-0.5" />
-                <div className="flex-1 min-w-0 max-h-20 overflow-y-auto atelier-scroll break-words leading-relaxed pr-1">
-                  {errorMsg}
+              <div
+                data-testid="creator-error-banner"
+                className="rounded-xl border border-[#E85D2A]/35 bg-[#E85D2A]/10 p-3 space-y-2.5 text-xs text-[#9A3412]"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-[#E85D2A] shrink-0 mt-0.5" />
+                  <div className="flex-1 min-w-0">
+                    {isQuotaError && (
+                      <div className="font-bold text-[#9A3412] mb-0.5">
+                        {t('creator.quotaTitle')}
+                      </div>
+                    )}
+                    <div className="max-h-20 overflow-y-auto atelier-scroll break-words leading-relaxed pr-1">
+                      {errorMsg}
+                    </div>
+                    {(isQuotaError || hasResumableCheckpoint) && (
+                      <p className="text-[11px] text-[#7C2D12]/90 mt-1 leading-relaxed">
+                        {isQuotaError
+                          ? t('creator.quotaHint', { count: streamedParts.length })
+                          : t('creator.resumeHint', { count: streamedParts.length })}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      title={copiedError ? t('creator.copied') : t('creator.copyError')}
+                      onClick={() => {
+                        navigator.clipboard?.writeText(errorMsg);
+                        setCopiedError(true);
+                        setTimeout(() => setCopiedError(false), 1500);
+                      }}
+                      className="p-1 rounded hover:bg-[#E85D2A]/15 text-[#9A3412] cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title={t('api.closeAlert')}
+                      onClick={() => setErrorMsg(null)}
+                      className="p-1 rounded hover:bg-[#E85D2A]/15 text-[#9A3412] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-0.5 shrink-0">
-                  <button
-                    type="button"
-                    title={copiedError ? t('creator.copied') : t('creator.copyError')}
-                    onClick={() => {
-                      navigator.clipboard?.writeText(errorMsg);
-                      setCopiedError(true);
-                      setTimeout(() => setCopiedError(false), 1500);
-                    }}
-                    className="p-1 rounded hover:bg-[#E85D2A]/15 text-[#9A3412] cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    title={t('api.closeAlert')}
-                    onClick={() => setErrorMsg(null)}
-                    className="p-1 rounded hover:bg-[#E85D2A]/15 text-[#9A3412] cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+
+                {(isQuotaError || hasResumableCheckpoint) && !isDecomposing && (
+                  <div className="flex flex-wrap items-center gap-2 pl-6">
+                    {isQuotaError && (
+                      <a
+                        href={PROVIDER_DEFAULTS.relay.keyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#E85D2A] hover:bg-[#C2471B] px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-xs transition"
+                      >
+                        {t('creator.goRecharge')}
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                    {hasResumableCheckpoint && (
+                      <button
+                        type="button"
+                        data-testid="creator-resume-btn"
+                        onClick={() => handleStartDecompose(true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-xs transition cursor-pointer"
+                      >
+                        <Play className="w-3 h-3 fill-current" />
+                        {isQuotaError ? t('creator.resumeDecompose') : t('creator.resumeGeneric')}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1148,8 +1245,19 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
               </button>
             )}
 
+            {hasResumableCheckpoint && !isDecomposing && !completedModel && (
+              <button
+                type="button"
+                onClick={() => handleStartDecompose(true)}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#254EDB] hover:bg-[#1D40BC] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                {isQuotaError ? t('creator.resumeDecompose') : t('creator.resumeGeneric')}
+              </button>
+            )}
+
             <button
-              onClick={handleStartDecompose}
+              onClick={() => handleStartDecompose(false)}
               disabled={!sourceImageUrl || isDecomposing || isGenerating}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1A1917] hover:bg-[#2F2D29] disabled:opacity-40 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition cursor-pointer"
             >

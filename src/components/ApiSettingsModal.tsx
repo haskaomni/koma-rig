@@ -236,6 +236,25 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
           {/* Independent Form Panel: RELAY */}
           {activeProvider === 'relay' ? (
             <div className="space-y-4 rounded-xl border border-[#E5E0D6] bg-white p-4">
+              {/* VibeShell Free Quota Callout */}
+              <div className="rounded-xl border border-[#254EDB]/25 bg-[#EEF2FD]/75 px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sparkles className="w-4 h-4 text-[#254EDB] shrink-0" />
+                  <p className="text-[11.5px] text-[#1E3A8A] leading-snug">
+                    {t('api.vibeShellFreeBanner')}
+                  </p>
+                </div>
+                <a
+                  href={PROVIDER_DEFAULTS.relay.keyUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-xs transition shrink-0 whitespace-nowrap"
+                >
+                  {t('api.vibeShellFreeCta')}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+
               {/* Base URL */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -300,18 +319,12 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                     {t('api.relayKeyLabel')}
                   </label>
                   <a
-                    href={
-                      profiles.relay.baseUrl.includes('openrouter.ai')
-                        ? 'https://openrouter.ai/keys'
-                        : PROVIDER_DEFAULTS.relay.keyUrl
-                    }
+                    href={PROVIDER_DEFAULTS.relay.keyUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-md border border-[#254EDB]/25 bg-[#254EDB]/8 hover:bg-[#254EDB]/15 px-2 py-0.5 text-[11px] font-semibold text-[#254EDB] transition"
                   >
-                    {profiles.relay.baseUrl.includes('openrouter.ai')
-                      ? t('api.getOpenRouterKey')
-                      : t('api.getVibeShellKey')}
+                    {t('api.getVibeShellKey')}
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
