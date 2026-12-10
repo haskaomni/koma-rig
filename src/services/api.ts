@@ -41,7 +41,7 @@ export const RELAY_PRESETS = [
     baseUrl: 'https://vibeshell.ai/v1',
     layerModel: 'google/nano-banana-3-layer-decomposition',
     imageModel: 'google/gemini-nano-banana-3',
-    visionModel: 'google/gemini-4-argon',
+    visionModel: 'google/gemini-4-neon',
   },
 ];
 
@@ -67,7 +67,7 @@ export const PROVIDER_DEFAULTS: Record<
     baseUrl: 'https://vibeshell.ai/v1',
     layerModel: 'google/nano-banana-3-layer-decomposition',
     imageModel: 'google/gemini-nano-banana-3',
-    visionModel: 'google/gemini-4-argon',
+    visionModel: 'google/gemini-4-neon',
     keyUrl: 'https://vibeshell.ai/relay/',
     keyUrlLabel: '前往 VibeShell 领取免费额度',
     keyPlaceholder: 'sk-vs-...',

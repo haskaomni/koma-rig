@@ -6,7 +6,7 @@ export const DEFAULT_GOOGLE_VISION_MODEL = 'gemini-3.8-flash';
 export const DEFAULT_RELAY_BASE_URL = 'https://vibeshell.ai/v1';
 export const DEFAULT_RELAY_IMAGE_MODEL = 'google/gemini-nano-banana-3';
 export const DEFAULT_RELAY_LAYER_MODEL = 'google/nano-banana-3-layer-decomposition';
-export const DEFAULT_RELAY_VISION_MODEL = 'google/gemini-4-argon';
+export const DEFAULT_RELAY_VISION_MODEL = 'google/gemini-4-neon';
 
 export type ApiProviderMode = 'relay' | 'google';
 
@@ -885,10 +885,10 @@ async function invokeVisionJson(
   if (
     !resp.ok &&
     (resp.status === 400 || resp.status === 404) &&
-    resolved.visionModel !== 'google/gemini-4-neon' &&
+    resolved.visionModel !== 'google/gemini-4-argon' &&
     resolved.baseUrl.includes('vibeshell.ai')
   ) {
-    resp = await sendVision('google/gemini-4-neon');
+    resp = await sendVision('google/gemini-4-argon');
   }
 
   if (!resp.ok) {
