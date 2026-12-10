@@ -647,9 +647,9 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto atelier-scroll p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-[1.08fr_0.92fr] gap-5 sm:gap-6 pb-safe">
+        <div className="flex-1 overflow-y-auto atelier-scroll p-4 sm:p-6 grid grid-cols-1 auto-rows-max lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:auto-rows-auto gap-5 sm:gap-6 pb-safe">
           {/* LEFT COLUMN */}
-          <div className="space-y-5">
+          <div className="min-w-0 space-y-5">
             {/* Step 01 */}
             <div>
               <div className="flex flex-wrap items-center justify-between mb-2.5 gap-2">
@@ -971,7 +971,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
           </div>
 
           {/* RIGHT COLUMN: Preview & Live Decomposed Layers */}
-          <div className="flex flex-col rounded-xl border border-[#E5E0D6] bg-white p-4 overflow-hidden">
+          <div className="min-w-0 flex flex-col rounded-xl border border-[#E5E0D6] bg-white p-4 overflow-hidden">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold text-[#1A1917]">
                 {streamedParts.length > 0
@@ -1057,7 +1057,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                 <img
                   src={sourceImageUrl}
                   alt={t('creator.sourcePreview')}
-                  className="max-h-[400px] max-w-full object-contain rounded"
+                  className="h-full w-full max-h-[520px] object-contain rounded"
                 />
               </div>
             ) : (
