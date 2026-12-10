@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  RotateCcw,
 } from 'lucide-react';
 import {
   type ApiProviderMode,
@@ -20,6 +21,7 @@ import {
   PROVIDER_DEFAULTS,
   RELAY_PRESETS,
   getActiveApiConfig,
+  getDefaultProfiles,
   getStoredApiProfiles,
   setStoredApiProfiles,
   testConnectionApi,
@@ -45,6 +47,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
   const [savedToast, setSavedToast] = useState(false);
+  const [resetToast, setResetToast] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -100,6 +103,17 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
     } finally {
       setIsTesting(false);
     }
+  };
+
+  const handleResetDefaults = () => {
+    const defaults = getDefaultProfiles();
+    setProfiles(defaults);
+    setStoredApiProfiles(defaults);
+    setTestResult(null);
+    setShowAdvanced(false);
+    setResetToast(true);
+    onKeySaved();
+    setTimeout(() => setResetToast(false), 1800);
   };
 
   const handleSave = () => {
@@ -570,19 +584,40 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
 
         {/* Footer */}
         <div className="px-4 sm:px-5 py-3 sm:py-3.5 border-t border-[#E5E0D6] bg-white flex flex-wrap items-center justify-between gap-2 shrink-0 pb-safe">
-          <button
-            type="button"
-            onClick={handleTest}
-            disabled={isTesting}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCD6C9] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:text-[#254EDB] disabled:opacity-50 px-3 sm:px-3.5 py-2 text-xs font-semibold text-[#2A2825] transition cursor-pointer whitespace-nowrap"
-          >
-            {isTesting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#254EDB]" />
-            ) : (
-              <Plug className="w-3.5 h-3.5" />
-            )}
-            {t('api.testBtn')}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleTest}
+              disabled={isTesting}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCD6C9] bg-[#FAF8F4] hover:border-[#254EDB]/50 hover:text-[#254EDB] disabled:opacity-50 px-3 sm:px-3.5 py-2 text-xs font-semibold text-[#2A2825] transition cursor-pointer whitespace-nowrap"
+            >
+              {isTesting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#254EDB]" />
+              ) : (
+                <Plug className="w-3.5 h-3.5" />
+              )}
+              {t('api.testBtn')}
+            </button>
+
+            <button
+              type="button"
+              data-testid="api-reset-defaults-btn"
+              onClick={handleResetDefaults}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCD6C9] bg-white hover:border-[#E85D2A]/50 hover:text-[#C2471B] px-3 py-2 text-xs font-medium text-[#5D5851] transition cursor-pointer whitespace-nowrap"
+            >
+              {resetToast ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#1F8A5B]" />
+                  <span className="text-[#166A45]">{t('api.resetDone')}</span>
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  {t('api.resetDefaults')}
+                </>
+              )}
+            </button>
+          </div>
 
           <div className="flex items-center gap-2 ml-auto">
             <button
