@@ -205,3 +205,98 @@ export const CHARACTER_PROMPT_PRESETS = [
       '日系二次元奇幻学院风美少年VTuber半身立绘，深蓝星空色微卷短发配金色星芒耳坠，翡翠绿色清澈眼睛，身穿深蓝金边学院风披风与白色立领衬衣配蓝宝石领针，正面平视镜头，标准Live2D对称半身构图，清爽中性表情，高清赛璐璐画风',
   },
 ];
+
+function pickRandom<T>(arr: readonly T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+export function generateRandomCharacterPrompt(locale: 'zh' | 'en' | 'ja' = 'zh'): {
+  name: string;
+  prompt: string;
+} {
+  const archetypes = [
+    { zh: '少女', en: 'anime girl', ja: '美少女' },
+    { zh: '少女', en: 'anime girl', ja: '少女' },
+    { zh: '少女', en: 'anime girl', ja: '美少女' },
+    { zh: '少年', en: 'anime boy', ja: '美少年' },
+  ] as const;
+
+  const themes = [
+    { zh: '哥特萝莉风', en: 'Gothic Lolita', ja: 'ゴシックロリータ風', tagZh: '哥特', tagEn: 'Gothic', tagJa: 'ゴシック' },
+    { zh: '赛博机能风', en: 'Cyberpunk techwear', ja: 'サイバーテック風', tagZh: '赛博', tagEn: 'Cyber', tagJa: 'サイバー' },
+    { zh: '樱花和风', en: 'Sakura Japanese shrine', ja: '桜和風', tagZh: '和风', tagEn: 'Sakura', tagJa: '和風' },
+    { zh: '星辰魔法学院风', en: 'Starlight magic academy', ja: '星辰魔法学院風', tagZh: '星辰', tagEn: 'Starlight', tagJa: '星辰' },
+    { zh: '蒸汽朋克风', en: 'Steampunk clockwork', ja: 'スチームパンク風', tagZh: '蒸汽', tagEn: 'Steampunk', tagJa: 'スチーム' },
+    { zh: '森系精灵风', en: 'Forest elf fantasy', ja: '森のエルフ風', tagZh: '森系', tagEn: 'Forest', tagJa: '森系' },
+    { zh: '甜品女仆风', en: 'Pastel patisserie maid', ja: 'スイーツメイド風', tagZh: '甜品', tagEn: 'Patisserie', tagJa: 'スイーツ' },
+    { zh: '国风仙侠', en: 'Eastern celestial xianxia', ja: '中華ファンタジー風', tagZh: '仙侠', tagEn: 'Celestial', tagJa: '仙侠' },
+    { zh: '冰雪幻想风', en: 'Frost crystal fantasy', ja: '氷雪ファンタジー風', tagZh: '冰雪', tagEn: 'Frost', tagJa: '氷雪' },
+    { zh: '电玩偶像风', en: 'Neon arcade idol', ja: 'ネオンアイドル風', tagZh: '偶像', tagEn: 'Idol', tagJa: 'アイドル' },
+  ] as const;
+
+  const hairs = [
+    { zh: '银白色渐变浅蓝长直发', en: 'silver-white to ice-blue long straight hair', ja: '銀白から水色グラデーションのロングストレートヘア', shortZh: '银发', shortEn: 'Silver-Haired', shortJa: '銀髪' },
+    { zh: '炭黑色光泽双马尾', en: 'glossy jet-black twin-tails', ja: '艶のある漆黒ツインテール', shortZh: '黑发双马尾', shortEn: 'Twin-Tail', shortJa: 'ツインテ' },
+    { zh: '樱花粉柔顺双马尾', en: 'pastel sakura-pink twin-tails', ja: '桜ピンクのふわふわツインテール', shortZh: '粉发', shortEn: 'Sakura-Haired', shortJa: '桜髪' },
+    { zh: '雾霾蓝波浪长卷发', en: 'misty-blue wavy long hair', ja: 'ミストブルーのウェーブ長髪', shortZh: '蓝发', shortEn: 'Blue-Haired', shortJa: '青髪' },
+    { zh: '金棕色灵动高马尾', en: 'golden-brown high ponytail', ja: 'ゴールデンブラウンのポニーテール', shortZh: '金棕发', shortEn: 'Golden-Haired', shortJa: '金髪' },
+    { zh: '薰衣草紫公主切长发', en: 'lavender-purple hime-cut long hair', ja: 'ラベンダー紫の姫カットロング', shortZh: '紫发', shortEn: 'Lavender', shortJa: '紫髪' },
+    { zh: '薄荷绿微卷齐肩短发', en: 'mint-green fluffy shoulder-length hair', ja: 'ミントグリーンのふわふわボブ', shortZh: '薄荷发', shortEn: 'Mint-Haired', shortJa: 'ミント髪' },
+    { zh: '酒红色优雅大波浪长发', en: 'burgundy-red flowing wavy hair', ja: 'ワインレッドの優雅なロングウェーブ', shortZh: '红发', shortEn: 'Crimson', shortJa: '紅髪' },
+    { zh: '深蓝星空色微卷短发', en: 'midnight-blue starry wavy short hair', ja: 'ミッドナイトブルーの星屑ショート', shortZh: '星蓝发', shortEn: 'Starry-Blue', shortJa: '星藍髪' },
+  ] as const;
+
+  const headpieces = [
+    { zh: '毛茸茸狐狸耳朵配金色铃铛丝带', en: 'fluffy fox ears with golden bell ribbons', ja: 'もふもふの狐耳と金の鈴リボン' },
+    { zh: '可爱折耳猫耳配蝴蝶结发卡', en: 'cute cat ears with ribbon hairpins', ja: '可愛い猫耳とリボンヘアピン' },
+    { zh: '发光全息蝴蝶结发饰', en: 'glowing holographic ribbon hairpins', ja: '発光ホログラムリボン髪飾り' },
+    { zh: '精致星月金属发冠与流苏耳坠', en: 'delicate star-and-moon tiara with tassel earrings', ja: '繊細な星月のティアラとタッセルイヤリング' },
+    { zh: '复古丝绒贝雷帽配徽章别针', en: 'vintage velvet beret with gold emblem pin', ja: 'レトロなベルベットベレー帽と金バッジ' },
+    { zh: '黑色丝带双蝴蝶结发饰', en: 'black silk double hair bows', ja: '黒シルクのダブルリボン髪飾り' },
+    { zh: '樱花玉簪与细碎珍珠发夹', en: 'sakura hairpin with delicate pearl clips', ja: '桜のかんざしとパールヘアピン' },
+    { zh: '精致小恶魔犄角配星芒耳钉', en: 'small glossy demon horns with star ear studs', ja: '小さな悪魔の角と星型ピアス' },
+  ] as const;
+
+  const eyes = [
+    { zh: '绯红色闪亮大眼睛', en: 'sparkling crimson-red eyes', ja: 'きらめく緋色の瞳' },
+    { zh: '琥珀金色温柔大眼睛', en: 'warm amber-gold eyes', ja: '優しい琥珀色の瞳' },
+    { zh: '青蓝色机械感美瞳大眼', en: 'cyan-blue luminous anime eyes', ja: '透明感のあるシアンブルーの瞳' },
+    { zh: '翡翠绿色清澈双眸', en: 'clear emerald-green eyes', ja: '澄んだエメラルドグリーンの瞳' },
+    { zh: '金蓝异色渐变星眸', en: 'heterochromia gold-and-sapphire starry eyes', ja: '金と青のオッドアイの星瞳' },
+    { zh: '淡紫水晶般通透大眼', en: 'crystal-violet bright eyes', ja: '水晶のような淡紫の瞳' },
+  ] as const;
+
+  const outfits = [
+    { zh: '藕粉色荷叶边蕾丝衬衫配黑色爱心领结和颈环', en: 'dusty-pink ruffled lace blouse with a black heart bow and neck ribbon', ja: 'くすみピンクのフリルレースブラウスと黒ハートリボン' },
+    { zh: '黑粉撞色机能风露肩外套配发光饰带', en: 'black-and-pink techwear off-shoulder jacket with neon collar straps', ja: '黒ピンクのテックウェアジャケットとネオンストラップ' },
+    { zh: '改良红白和风礼服配金色流苏蝴蝶结', en: 'modernized red-and-white Japanese shrine outfit with golden tassel bow', ja: 'モダンな紅白和装と金タッセルリボン' },
+    { zh: '深蓝金边学院风披风与白色立领衬衣配蓝宝石领针', en: 'navy-and-gold academy cape over a crisp white stand-collar shirt with sapphire brooch', ja: '紺と金の学院マントに白立ち襟シャツとサファイアブローチ' },
+    { zh: '奶油白蕾丝泡泡袖连衣裙配薄荷绿丝带蝴蝶结', en: 'cream-white puff-sleeve lace dress with mint-green silk ribbon bow', ja: 'クリームホワイトのパフスリーブドレスとミントリボン' },
+    { zh: '青白刺绣国风交领纱衣配云纹玉佩流苏', en: 'celadon-and-white embroidered hanfu robe with cloud jade pendant tassels', ja: '青白刺繍のチャイナ風羽織と翡翠タッセル飾り' },
+    { zh: '维多利亚焦糖色齿轮马甲配白衬衫与怀表金链', en: 'Victorian caramel waistcoat with brass gears over white shirt and pocket-watch chain', ja: 'ヴィクトリア風歯車ベストと白シャツ・懐中時計チェーン' },
+  ] as const;
+
+  const arch = pickRandom(archetypes);
+  const theme = pickRandom(themes);
+  const hair = pickRandom(hairs);
+  const headpiece = pickRandom(headpieces);
+  const eye = pickRandom(eyes);
+  const outfit = pickRandom(outfits);
+
+  if (locale === 'en') {
+    return {
+      name: `${theme.tagEn} ${hair.shortEn}`,
+      prompt: `${theme.en} ${arch.en} VTuber half-body portrait, ${hair.en} with ${headpiece.en}, ${eye.en}, wearing ${outfit.en}, front-facing symmetrical Live2D pose looking straight ahead, neutral gentle closed-mouth expression, arms relaxed naturally at both sides without covering the outfit, crisp anime cel-shaded illustration, clean lineart`,
+    };
+  }
+  if (locale === 'ja') {
+    return {
+      name: `${theme.tagJa}${hair.shortJa}${arch.ja}`,
+      prompt: `${theme.ja}の二次元${arch.ja}VTuber上半身立ち絵、${hair.ja}に${headpiece.ja}、${eye.ja}、${outfit.ja}を着用、正面対称構図でカメラ目線、自然なニュートラル表情、両腕は衣装を隠さないよう自然に下ろしたポーズ、高精細アニメセル画調イラスト、クリーンな線画`,
+    };
+  }
+  return {
+    name: `${theme.tagZh}${hair.shortZh}${arch.zh}`,
+    prompt: `${theme.zh}二次元${arch.zh}VTuber半身立绘，${hair.zh}配${headpiece.zh}，${eye.zh}，身穿${outfit.zh}，正面平视镜头，标准Live2D对称半身构图，自然闭嘴中性表情，手臂自然垂放身体两侧不遮挡服装，高清日系赛璐璐插画，线条干净利落`,
+  };
+}

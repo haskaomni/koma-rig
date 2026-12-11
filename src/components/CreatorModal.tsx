@@ -17,9 +17,10 @@ import {
   Square,
   ExternalLink,
   Play,
+  Dices,
 } from 'lucide-react';
 import type { AvatarLandmarks, AvatarModel, RectNorm, RigPart, UploadDraftRecord } from '../types/rig';
-import { CHARACTER_PROMPT_PRESETS } from '../engine/presets';
+import { CHARACTER_PROMPT_PRESETS, generateRandomCharacterPrompt } from '../engine/presets';
 import { BUILTIN_PRESET_MODELS } from '../engine/defaultPreset';
 import {
   PROVIDER_DEFAULTS,
@@ -93,7 +94,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
   onDraftSaved,
   onImportBundleFile,
 }) => {
-  const { t, getPartDisplayName, getPresetDisplayName } = useI18n();
+  const { locale, t, getPartDisplayName, getPresetDisplayName } = useI18n();
   const [tab, setTab] = useState<InputTab>('upload');
   const [prompt, setPrompt] = useState(CHARACTER_PROMPT_PRESETS[0].prompt);
   const [characterName, setCharacterName] = useState('');
@@ -272,12 +273,13 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
     if (f) handleFile(f);
   };
 
-  const handleGenerateCharacter = async () => {
+  const handleGenerateCharacter = async (overridePrompt?: string, overrideName?: string) => {
+    const effectivePrompt = (overridePrompt ?? prompt).trim();
     if (!hasApiKey) {
       setErrorMsg(t('creator.errNeedKeyGen'));
       return;
     }
-    if (!prompt.trim()) {
+    if (!effectivePrompt) {
       setErrorMsg(t('creator.errNeedPrompt'));
       return;
     }
@@ -287,13 +289,13 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
     setStreamedParts([]);
     try {
       const res = await generateCharacterApi({
-        prompt: prompt.trim(),
+        prompt: effectivePrompt,
         aspectRatio,
         imageSize,
       });
-      const resolvedName = characterName.trim() || t('creator.defaultNb3Name');
+      const resolvedName = (overrideName ?? characterName).trim() || t('creator.defaultNb3Name');
       setSourceImageUrl(res.imageUrl);
-      if (!characterName) {
+      if (!characterName || overrideName) {
         setCharacterName(resolvedName);
       }
       inspectImageMeta(res.imageUrl, (dims) => {
@@ -309,6 +311,13 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
     } finally {
       setIsGenerating(false);
     }
+  };
+
+  const handleRollRandomPrompt = () => {
+    const rolled = generateRandomCharacterPrompt(locale);
+    setPrompt(rolled.prompt);
+    setCharacterName(rolled.name);
+    setErrorMsg(null);
   };
 
   const handleStartDecompose = async (resume = false) => {
@@ -818,6 +827,15 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                         </button>
                       );
                     })}
+                    <button
+                      type="button"
+                      data-testid="creator-random-prompt-btn"
+                      onClick={handleRollRandomPrompt}
+                      className="inline-flex items-center gap-1 rounded-md border border-[#E85D2A]/35 bg-[#E85D2A]/8 hover:bg-[#E85D2A]/15 px-2.5 py-1 text-[11px] font-semibold text-[#C2471B] transition cursor-pointer"
+                    >
+                      <Dices className="w-3 h-3" />
+                      {t('creator.randomPromptBtn')}
+                    </button>
                   </div>
 
                   <textarea
@@ -849,9 +867,10 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                     </div>
 
                     <button
-                      onClick={handleGenerateCharacter}
+                      type="button"
+                      onClick={() => handleGenerateCharacter()}
                       disabled={isGenerating}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white shadow-xs transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] disabled:opacity-50 px-4 py-2 text-xs font-semibold text-white shadow-xs transition cursor-pointer whitespace-nowrap"
                     >
                       {isGenerating ? (
                         <>
