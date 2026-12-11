@@ -183,6 +183,8 @@ npx wrangler secret put GEMINI_API_KEY
 
 `rig.model.json` 包含画布尺寸、面部与物理锚点坐标（`landmarks`），以及每个部件的 `zIndex`、`depth`、`pivot`、`followHead`、`physicsWeight`、`meshCols` / `meshRows` 等元数据，方便二次开发或导入其他 2D 渲染管线。
 
+> **兼容外部播放器**：导出的 `komarig/v1` 资产包（或 `public/presets/` 分层目录）可直接拖入开源 WebGL2 播放器 [LivLiv Player](https://github.com/livliv-dev/player) 的 [在线导入页](https://livliv-dev.github.io/player/example/import.html)（`@livliv-dev/player/import`，Apache-2.0）进行播放、音频/文本口型同步、MediaPipe 面捕与捏脸互动，或导出为标准 `.livliv` 文件。
+
 ---
 
 ## 项目结构
