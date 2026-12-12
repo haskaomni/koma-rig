@@ -6,7 +6,7 @@ export const DEFAULT_GOOGLE_VISION_MODEL = 'gemini-3.8-flash';
 export const DEFAULT_RELAY_BASE_URL = 'https://vibeshell.ai/v1';
 export const DEFAULT_RELAY_IMAGE_MODEL = 'google/gemini-nano-banana-3';
 export const DEFAULT_RELAY_LAYER_MODEL = 'google/nano-banana-3-layer-decomposition';
-export const DEFAULT_RELAY_VISION_MODEL = 'google/gemini-4-neon';
+export const DEFAULT_RELAY_VISION_MODEL = 'deepseek/deepseek-v4.1-flash-1017';
 
 export type ApiProviderMode = 'relay' | 'google';
 
@@ -880,14 +880,32 @@ async function invokeVisionJson(
       120_000
     );
 
-  let resp = await sendVision(resolved.visionModel);
+  let resp: Awaited<ReturnType<typeof sendVision>>;
+  try {
+    resp = await sendVision(resolved.visionModel);
+  } catch (err) {
+    if (resolved.visionModel !== DEFAULT_RELAY_VISION_MODEL) {
+      console.warn(
+        `[Vision] Primary model "${resolved.visionModel}" threw error, falling back to ${DEFAULT_RELAY_VISION_MODEL}:`,
+        err
+      );
+      resp = await sendVision(DEFAULT_RELAY_VISION_MODEL);
+    } else {
+      throw err;
+    }
+  }
+  // If user-configured vision model fails (e.g. 400/403/404/5xx, excluding 401 auth / 402 billing),
+  // automatically fall back to `deepseek/deepseek-v4.1-flash-1017` on relay providers.
   if (
     !resp.ok &&
-    (resp.status === 400 || resp.status === 404) &&
-    resolved.visionModel !== 'google/gemini-4-argon' &&
-    resolved.baseUrl.includes('vibeshell.ai')
+    resp.status !== 401 &&
+    resp.status !== 402 &&
+    resolved.visionModel !== DEFAULT_RELAY_VISION_MODEL
   ) {
-    resp = await sendVision('google/gemini-4-argon');
+    console.warn(
+      `[Vision] Primary model "${resolved.visionModel}" failed (${resp.status}), falling back to ${DEFAULT_RELAY_VISION_MODEL}...`
+    );
+    resp = await sendVision(DEFAULT_RELAY_VISION_MODEL);
   }
 
   if (!resp.ok) {
