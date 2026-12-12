@@ -308,41 +308,200 @@ async function extractImagesFromChatResponse(payload: any): Promise<{
   return { images, text: textChunks.join('\n').trim() };
 }
 
+/* ------------------------------------------------------------------------- *
+ * Upstream concurrency governor + retry policy
+ * ------------------------------------------------------------------------- *
+ * The relay does NOT give us unlimited parallelism: it queues or rejects extra
+ * image jobs with 429 / "concurrency limit" / "too many requests". Firing the
+ * structure / facial / expression tracks at the same time therefore used to
+ * abort the whole decomposition the moment one track got throttled.
+ *
+ * Every upstream HTTP / SDK call now goes through this governor:
+ *  - at most `MAX_UPSTREAM_CONCURRENCY` requests in flight (hard ceiling: 2);
+ *  - transient / rate-limit / concurrency failures are retried with
+ *    exponential backoff + jitter instead of immediately falling back;
+ *  - a 429 (or Retry-After) puts every worker on a short global cooldown so
+ *    we stop hammering an already saturated upstream.
+ */
+const HARD_MAX_UPSTREAM_CONCURRENCY = 2;
+
+export const MAX_UPSTREAM_CONCURRENCY = (() => {
+  const raw = Math.floor(Number(process.env.UPSTREAM_MAX_CONCURRENCY));
+  if (Number.isFinite(raw) && raw >= 1) return Math.min(raw, HARD_MAX_UPSTREAM_CONCURRENCY);
+  return HARD_MAX_UPSTREAM_CONCURRENCY;
+})();
+
+const UPSTREAM_MAX_ATTEMPTS = (() => {
+  const raw = Math.floor(Number(process.env.UPSTREAM_MAX_ATTEMPTS));
+  return Number.isFinite(raw) && raw >= 1 ? Math.min(raw, 10) : 5;
+})();
+
+const UPSTREAM_RETRY_BASE_MS = (() => {
+  const raw = Math.floor(Number(process.env.UPSTREAM_RETRY_BASE_MS));
+  return Number.isFinite(raw) && raw >= 100 ? raw : 2_000;
+})();
+
+const RETRYABLE_HTTP_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529]);
+
+const RETRYABLE_MESSAGE_RE =
+  /concurren|rate[\s_-]?limit|too many requests|throttl|resource[\s_-]?exhausted|overload|capacity|busy|temporar|try again|queue|limit (?:has been )?exceeded|\b(?:429|500|502|503|504|529)\b|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|fetch failed|UND_ERR|network error/i;
+
+const NON_RETRYABLE_MESSAGE_RE =
+  /invalid[\s_-]?api[\s_-]?key|unauthorized|forbidden|insufficient|no credit|payment|billing|quota (?:has been )?exceeded|not found|does not exist|unsupported|invalid request|content policy|safety/i;
+
+function isRetryableStatus(status: number): boolean {
+  return RETRYABLE_HTTP_STATUS.has(status);
+}
+
+function isRetryableMessage(message: string): boolean {
+  if (!message) return false;
+  if (NON_RETRYABLE_MESSAGE_RE.test(message)) return false;
+  return RETRYABLE_MESSAGE_RE.test(message);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+let activeUpstreamCalls = 0;
+const upstreamWaiters: Array<() => void> = [];
+let globalCooldownUntil = 0;
+
+async function waitForGlobalCooldown(): Promise<void> {
+  for (;;) {
+    const remaining = globalCooldownUntil - Date.now();
+    if (remaining <= 0) return;
+    await sleep(remaining);
+  }
+}
+
+/** Mark the upstream as throttled: every worker pauses until the cooldown ends. */
+function noteUpstreamThrottle(retryAfterMs?: number): void {
+  const cooldown = Math.max(retryAfterMs ?? 0, 1_500);
+  globalCooldownUntil = Math.max(globalCooldownUntil, Date.now() + cooldown);
+}
+
+async function acquireUpstreamSlot(): Promise<void> {
+  await waitForGlobalCooldown();
+  if (activeUpstreamCalls < MAX_UPSTREAM_CONCURRENCY) {
+    activeUpstreamCalls += 1;
+    return;
+  }
+  // Slot is handed over directly by `releaseUpstreamSlot`.
+  await new Promise<void>((resolve) => upstreamWaiters.push(resolve));
+}
+
+function releaseUpstreamSlot(): void {
+  const next = upstreamWaiters.shift();
+  if (next) {
+    next();
+  } else {
+    activeUpstreamCalls = Math.max(0, activeUpstreamCalls - 1);
+  }
+}
+
+/**
+ * Run a single upstream request while holding one concurrency slot.
+ * Only wrap the leaf request (fetch / SDK call) — never a whole retry loop,
+ * otherwise nested slots could deadlock.
+ */
+async function withUpstreamSlot<T>(fn: () => Promise<T>): Promise<T> {
+  await acquireUpstreamSlot();
+  try {
+    return await fn();
+  } finally {
+    releaseUpstreamSlot();
+  }
+}
+
+function retryDelayMs(attempt: number): number {
+  const exponential = Math.min(30_000, UPSTREAM_RETRY_BASE_MS * 2 ** (attempt - 1));
+  return Math.round(exponential * (0.8 + Math.random() * 0.4));
+}
+
+/**
+ * Retry an upstream operation on transient failures (429 / 5xx / network /
+ * "concurrency limit" messages). Returns the first non-retryable result, and
+ * rethrows after the final attempt.
+ */
+async function retryUpstream<T>(
+  label: string,
+  run: () => Promise<T>,
+  options: {
+    maxAttempts?: number;
+    isRetryableResult?: (result: T) => boolean;
+    describeResult?: (result: T) => string;
+  } = {}
+): Promise<T> {
+  const maxAttempts = Math.max(1, options.maxAttempts ?? UPSTREAM_MAX_ATTEMPTS);
+  let lastError: unknown = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const result = await run();
+      if (!options.isRetryableResult?.(result) || attempt === maxAttempts) {
+        return result;
+      }
+      const wait = retryDelayMs(attempt);
+      noteUpstreamThrottle(wait);
+      console.warn(
+        `[${label}] ${options.describeResult?.(result) || 'retryable upstream response'} ` +
+          `(attempt ${attempt}/${maxAttempts}) → retry in ${wait}ms`
+      );
+      await sleep(wait);
+    } catch (err: any) {
+      lastError = err;
+      const message = String(err?.message || err?.cause?.code || err || '');
+      if (attempt === maxAttempts || !isRetryableMessage(message)) throw err;
+      const wait = retryDelayMs(attempt);
+      noteUpstreamThrottle(wait);
+      console.warn(
+        `[${label}] ${message.slice(0, 200)} (attempt ${attempt}/${maxAttempts}) → retry in ${wait}ms`
+      );
+      await sleep(wait);
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(`${label} 请求失败`);
+}
+
 async function fetchJsonWithTimeout(
   url: string,
   init: RequestInit,
-  timeoutMs = 180_000
+  timeoutMs = 180_000,
+  options: { maxAttempts?: number; label?: string } = {}
 ): Promise<{ ok: boolean; status: number; rawBody: string; json: any }> {
-  const attempt = async () => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(url, { ...init, signal: controller.signal });
-      const rawBody = await res.text();
-      let json: any = null;
+  const attempt = () =>
+    withUpstreamSlot(async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        json = JSON.parse(rawBody);
-      } catch {
-        // non-json response
+        const res = await fetch(url, { ...init, signal: controller.signal });
+        const rawBody = await res.text();
+        let json: any = null;
+        try {
+          json = JSON.parse(rawBody);
+        } catch {
+          // non-json response
+        }
+        if (!res.ok && isRetryableStatus(res.status)) {
+          const retryAfterSec = Number(res.headers.get('retry-after'));
+          noteUpstreamThrottle(
+            Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? retryAfterSec * 1000 : undefined
+          );
+        }
+        return { ok: res.ok, status: res.status, rawBody, json };
+      } finally {
+        clearTimeout(timer);
       }
-      return { ok: res.ok, status: res.status, rawBody, json };
-    } finally {
-      clearTimeout(timer);
-    }
-  };
+    });
 
-  try {
-    return await attempt();
-  } catch (err: any) {
-    const msg = String(err?.message || err?.cause?.code || '');
-    const isTransientSocket =
-      err?.name !== 'AbortError' &&
-      /fetch failed|ECONNRESET|UND_ERR_SOCKET|ETIMEDOUT|socket/i.test(msg);
-    if (!isTransientSocket) throw err;
-    console.warn(`[fetchJsonWithTimeout] Transient network error (${msg}), retrying once...`);
-    await new Promise((r) => setTimeout(r, 800));
-    return attempt();
-  }
+  return retryUpstream(options.label || 'upstream', attempt, {
+    maxAttempts: options.maxAttempts,
+    isRetryableResult: (res) => !res.ok && isRetryableStatus(res.status),
+    describeResult: (res) =>
+      `HTTP ${res.status}: ${(res.json?.error?.message || res.json?.message || res.rawBody || '').slice(0, 160)}`,
+  });
 }
 
 /**
@@ -700,17 +859,23 @@ async function invokeImageModel(
         responseFormat.aspect_ratio = args.aspectRatio;
       }
 
-      const interaction = await (ai.interactions as any).create({
-        model: resolved.imageModel,
-        input,
-        response_format: responseFormat,
-      });
+      const interaction = await retryUpstream('gemini.interactions', () =>
+        withUpstreamSlot(() =>
+          (ai.interactions as any).create({
+            model: resolved.imageModel,
+            input,
+            response_format: responseFormat,
+          })
+        )
+      );
 
       const parsed = extractImagesFromInteraction(interaction);
       if (parsed.images.length > 0) {
         return { images: parsed.images, text: parsed.text, model: resolved.imageModel };
       }
     } catch (interactionErr: any) {
+      // If the upstream is throttled, retrying the legacy endpoint would only add load.
+      if (isRetryableMessage(String(interactionErr?.message || ''))) throw interactionErr;
       console.warn(
         '[Gemini] interactions.create fallback to generateContent:',
         interactionErr?.message?.slice?.(0, 220) || interactionErr
@@ -730,11 +895,15 @@ async function invokeImageModel(
     if (args.aspectRatio) imageConfig.aspectRatio = args.aspectRatio;
 
     try {
-      const response = await ai.models.generateContent({
-        model: resolved.imageModel,
-        contents,
-        config: { responseModalities: ['IMAGE', 'TEXT'], imageConfig },
-      });
+      const response = await retryUpstream('gemini.generateContent', () =>
+        withUpstreamSlot(() =>
+          ai.models.generateContent({
+            model: resolved.imageModel,
+            contents,
+            config: { responseModalities: ['IMAGE', 'TEXT'], imageConfig },
+          })
+        )
+      );
       return {
         images: extractImagesFromGeminiResponse(response),
         text: extractTextFromGeminiResponse(response),
@@ -743,11 +912,15 @@ async function invokeImageModel(
     } catch (gcErr: any) {
       const msg = String(gcErr?.message || '');
       if (msg.includes('image_config') || msg.includes('imageConfig') || msg.includes('Unknown name')) {
-        const response = await ai.models.generateContent({
-          model: resolved.imageModel,
-          contents,
-          config: { responseModalities: ['IMAGE', 'TEXT'] },
-        });
+        const response = await retryUpstream('gemini.generateContent', () =>
+          withUpstreamSlot(() =>
+            ai.models.generateContent({
+              model: resolved.imageModel,
+              contents,
+              config: { responseModalities: ['IMAGE', 'TEXT'] },
+            })
+          )
+        );
         return {
           images: extractImagesFromGeminiResponse(response),
           text: extractTextFromGeminiResponse(response),
@@ -763,6 +936,13 @@ async function invokeImageModel(
     const genRes = await invokeRelayImagesGenerations(cfg, resolved.baseUrl, resolved.imageModel, args);
     if (genRes.ok && genRes.images.length > 0) {
       return { images: genRes.images, text: '', model: resolved.imageModel };
+    }
+    // Throttled / overloaded upstream: retries are already exhausted, trying another
+    // endpoint of the same relay only piles on more concurrency errors.
+    if (isRetryableStatus(genRes.status)) {
+      throw new Error(
+        `中转站图像生成失败：${formatUpstreamError(genRes.error || `HTTP ${genRes.status}`)}`
+      );
     }
     const chatRes = await invokeRelayChatCompletionsImage(cfg, resolved.baseUrl, resolved.imageModel, args);
     if (chatRes.ok && chatRes.images.length > 0) {
@@ -786,6 +966,11 @@ async function invokeImageModel(
       if (chatRes.ok && chatRes.images.length > 0) {
         return { images: chatRes.images, text: chatRes.text, model: resolved.imageModel };
       }
+      if (isRetryableStatus(chatRes.status)) {
+        throw new Error(
+          `中转站图像编辑/拆件失败：${formatUpstreamError(chatRes.error || `HTTP ${chatRes.status}`)}`
+        );
+      }
       const editRes = await invokeRelayImagesEdits(cfg, resolved.baseUrl, resolved.imageModel, {
         ...args,
         inputImage: args.inputImage,
@@ -804,6 +989,11 @@ async function invokeImageModel(
       if (editRes.ok && editRes.images.length > 0) {
         return { images: editRes.images, text: '', model: resolved.imageModel };
       }
+      if (isRetryableStatus(editRes.status)) {
+        throw new Error(
+          `中转站图像编辑/拆件失败：${formatUpstreamError(editRes.error || `HTTP ${editRes.status}`)}`
+        );
+      }
       const chatRes = await invokeRelayChatCompletionsImage(cfg, resolved.baseUrl, resolved.imageModel, args);
       if (chatRes.ok && chatRes.images.length > 0) {
         return { images: chatRes.images, text: chatRes.text, model: resolved.imageModel };
@@ -819,7 +1009,8 @@ async function invokeVisionJson(
   cfg: ProviderConfig,
   prompt: string,
   inputImage?: string | string[],
-  systemPrompt?: string
+  systemPrompt?: string,
+  options: { validate?: (text: string) => boolean } = {}
 ): Promise<string> {
   const resolved = resolveEffectiveModels(cfg);
   const images = Array.isArray(inputImage)
@@ -827,6 +1018,12 @@ async function invokeVisionJson(
     : inputImage
     ? [inputImage]
     : [];
+
+  // Auth / billing problems are fatal — switching models won't help.
+  const isFatalError = (err: unknown): boolean =>
+    /401|402|unauthorized|invalid[\s_-]?api[\s_-]?key|insufficient|no credit|payment|billing/i.test(
+      String((err as any)?.message || err || '')
+    );
 
   if (resolved.protocol === 'gemini') {
     const ai = createGeminiClient(cfg);
@@ -836,12 +1033,29 @@ async function invokeVisionJson(
       parts.push({ inlineData: stripDataUrl(img) });
     }
     parts.push({ text: prompt });
-    const response = await ai.models.generateContent({
-      model: resolved.visionModel,
-      contents: parts.length === 1 ? prompt : parts,
-      config: { responseMimeType: 'application/json', temperature: 0.15 },
-    });
-    return extractTextFromGeminiResponse(response);
+    const runGeminiVision = (modelId: string) =>
+      retryUpstream(`gemini.vision:${modelId}`, () =>
+        withUpstreamSlot(() =>
+          ai.models.generateContent({
+            model: modelId,
+            contents: parts.length === 1 ? prompt : parts,
+            config: { responseMimeType: 'application/json', temperature: 0.15 },
+          })
+        )
+      );
+
+    try {
+      const response = await runGeminiVision(resolved.visionModel);
+      return extractTextFromGeminiResponse(response);
+    } catch (err) {
+      if (resolved.visionModel === DEFAULT_GOOGLE_VISION_MODEL || isFatalError(err)) throw err;
+      console.warn(
+        `[Vision] 视觉模型 "${resolved.visionModel}" 调用失败，自动回退到 ${DEFAULT_GOOGLE_VISION_MODEL}:`,
+        (err as any)?.message?.slice?.(0, 220) || err
+      );
+      const response = await runGeminiVision(DEFAULT_GOOGLE_VISION_MODEL);
+      return extractTextFromGeminiResponse(response);
+    }
   }
 
   const endpoint = normalizeRelayEndpoint(resolved.baseUrl, '/chat/completions');
@@ -877,50 +1091,83 @@ async function invokeVisionJson(
           messages,
         }),
       },
-      120_000
+      120_000,
+      { label: `vision:${modelId}` }
     );
 
-  let resp: Awaited<ReturnType<typeof sendVision>>;
-  try {
-    resp = await sendVision(resolved.visionModel);
-  } catch (err) {
-    if (resolved.visionModel !== DEFAULT_RELAY_VISION_MODEL) {
-      console.warn(
-        `[Vision] Primary model "${resolved.visionModel}" threw error, falling back to ${DEFAULT_RELAY_VISION_MODEL}:`,
-        err
-      );
-      resp = await sendVision(DEFAULT_RELAY_VISION_MODEL);
-    } else {
-      throw err;
+  /** Pull usable text out of a relay chat response (null = unusable). */
+  const readVisionText = (resp: Awaited<ReturnType<typeof sendVision>>): string | null => {
+    if (!resp.ok) return null;
+    // Some relays answer HTTP 200 with an `error` payload — still a failure.
+    if (resp.json?.error) return null;
+    const msgContent = resp.json?.choices?.[0]?.message?.content;
+    let text = '';
+    if (typeof msgContent === 'string') {
+      text = msgContent.trim();
+    } else if (Array.isArray(msgContent)) {
+      text = msgContent
+        .map((b: any) => (typeof b?.text === 'string' ? b.text : ''))
+        .join('\n')
+        .trim();
     }
-  }
-  // If user-configured vision model fails (e.g. 400/403/404/5xx, excluding 401 auth / 402 billing),
-  // automatically fall back to `deepseek/deepseek-v4.1-flash-1017` on relay providers.
-  if (
-    !resp.ok &&
-    resp.status !== 401 &&
-    resp.status !== 402 &&
-    resolved.visionModel !== DEFAULT_RELAY_VISION_MODEL
-  ) {
-    console.warn(
-      `[Vision] Primary model "${resolved.visionModel}" failed (${resp.status}), falling back to ${DEFAULT_RELAY_VISION_MODEL}...`
-    );
-    resp = await sendVision(DEFAULT_RELAY_VISION_MODEL);
+    if (!text) return null;
+    if (options.validate && !options.validate(text)) return null;
+    return text;
+  };
+
+  const describeFailure = (resp: Awaited<ReturnType<typeof sendVision>>): string => {
+    if (resp.ok) {
+      const errField = resp.json?.error?.message || resp.json?.error;
+      if (errField) return `HTTP ${resp.status}: ${String(errField).slice(0, 160)}`;
+      return `HTTP ${resp.status}: 响应中没有可用内容`;
+    }
+    const detail = resp.json?.error?.message || resp.json?.message || resp.rawBody.slice(0, 200);
+    return `HTTP ${resp.status}: ${detail}`;
+  };
+
+  // Auth / billing problems are fatal — another model won't help.
+  const isFatalFailure = (resp: Awaited<ReturnType<typeof sendVision>>): boolean =>
+    resp.status === 401 || resp.status === 402;
+
+  const primaryModel = resolved.visionModel;
+  let text: string | null = null;
+  let primaryFailure = '';
+
+  try {
+    const resp = await sendVision(primaryModel);
+    text = readVisionText(resp);
+    if (!text) {
+      if (isFatalFailure(resp)) {
+        throw new Error(`接口请求失败 (${resp.status}): ${describeFailure(resp)}`);
+      }
+      primaryFailure = describeFailure(resp);
+    }
+  } catch (err) {
+    if (isFatalError(err)) throw err;
+    primaryFailure = String((err as any)?.message || err || '未知错误');
   }
 
-  if (!resp.ok) {
-    const errDetail = resp.json?.error?.message || resp.json?.message || resp.rawBody.slice(0, 240);
-    throw new Error(`接口请求失败 (${resp.status}): ${errDetail}`);
+  // Any failure of the configured vision model (including `google/…` IDs the relay
+  // doesn't actually serve, timeouts, throttling, or 200-with-garbage payloads)
+  // automatically falls back to `deepseek/deepseek-v4.1-flash-1017`.
+  if (!text && primaryModel !== DEFAULT_RELAY_VISION_MODEL) {
+    console.warn(
+      `[Vision] 视觉模型 "${primaryModel}" 调用失败（${primaryFailure}），自动回退到 ${DEFAULT_RELAY_VISION_MODEL}…`
+    );
+    const fallbackResp = await sendVision(DEFAULT_RELAY_VISION_MODEL);
+    text = readVisionText(fallbackResp);
+    if (!text) {
+      throw new Error(
+        `视觉模型 "${primaryModel}" 与回退模型 "${DEFAULT_RELAY_VISION_MODEL}" 均调用失败：${describeFailure(fallbackResp)}`
+      );
+    }
+    return text;
   }
-  const msgContent = resp.json?.choices?.[0]?.message?.content;
-  if (typeof msgContent === 'string') return msgContent.trim();
-  if (Array.isArray(msgContent)) {
-    return msgContent
-      .map((b: any) => (typeof b?.text === 'string' ? b.text : ''))
-      .join('\n')
-      .trim();
+
+  if (!text) {
+    throw new Error(`接口请求失败：${primaryFailure || '响应中没有可用内容'}`);
   }
-  return '';
+  return text;
 }
 
 export async function testProviderConnection(cfg: ProviderConfig): Promise<{
@@ -1073,6 +1320,21 @@ export async function detectCharacterLandmarks(
   };
 
   try {
+    const parseLandmarksPayload = (text: string): any => {
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      return JSON.parse(jsonMatch ? jsonMatch[0] : text);
+    };
+    // Reject HTTP-200 answers that don't actually contain landmarks (broken /
+    // non-vision model IDs), so `invokeVisionJson` falls back to deepseek.
+    const looksLikeLandmarks = (text: string): boolean => {
+      try {
+        const p = parseLandmarksPayload(text);
+        return Boolean(p?.landmarks?.leftEye && p?.landmarks?.rightEye);
+      } catch {
+        return false;
+      }
+    };
+
     const rawText = await invokeVisionJson(
       cfg,
       `Analyze this anime/VTuber character illustration (which may be bust-up, half-body, or full-body) and locate exact normalized coordinates (0.0 to 1.0, where x=0 is left edge, x=1 is right edge, y=0 is top edge, y=1 is bottom edge) for Live2D rigging.
@@ -1097,11 +1359,12 @@ Return ONLY valid JSON with this exact schema:
     "bangsRoot": { "x": number, "y": number }
   }
 }`,
-      imageInput
+      imageInput,
+      undefined,
+      { validate: looksLikeLandmarks }
     );
 
-    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : rawText);
+    const parsed = parseLandmarksPayload(rawText);
     if (parsed?.landmarks?.leftEye && parsed?.landmarks?.rightEye) {
       return {
         landmarks: clampLandmarks(parsed.landmarks),
@@ -1718,19 +1981,25 @@ export async function decomposeCharacterPipeline(
         stage: 'core_extract',
         message: `正在逐层精准提取 ${nativeCoreSpecs.map((s) => s.name).join('、')} 图层...`,
       });
-      const extracted = await runInBatches(nativeCoreSpecs, 2, async (spec) => {
-        const { part, roiBox } = await extractSpec(spec);
-        onProgress({
-          step: 4,
-          totalSteps: 6,
-          stage: 'part_ready',
-          message: `部件已拆出：${part.name}`,
-          part,
-          roiBox,
-        });
-        return part;
+      const extracted = await runInBatches(nativeCoreSpecs, MAX_UPSTREAM_CONCURRENCY, async (spec) => {
+        try {
+          const { part, roiBox } = await extractSpec(spec);
+          onProgress({
+            step: 4,
+            totalSteps: 6,
+            stage: 'part_ready',
+            message: `部件已拆出：${part.name}`,
+            part,
+            roiBox,
+          });
+          return part;
+        } catch (err) {
+          // One failing layer must not abort the whole decomposition.
+          console.warn(`[NativeLayered] 图层「${spec.name}」提取失败，已跳过：`, err);
+          return null;
+        }
       });
-      parts.push(...extracted);
+      parts.push(...extracted.filter((p): p is RigPart => Boolean(p)));
     }
 
     const exprSpecs = allSpecs.filter((s) => ['eye_closed', 'mouth_open'].includes(s.role));
@@ -1740,7 +2009,7 @@ export async function decomposeCharacterPipeline(
       stage: 'face_expr',
       message: '正在生成像素对齐的闭眼与张嘴差分图层...',
     });
-    const exprParts = await runInBatches(exprSpecs, 2, async (spec) => {
+    const exprParts = await runInBatches(exprSpecs, MAX_UPSTREAM_CONCURRENCY, async (spec) => {
       try {
         const { part, roiBox } = await extractSpec(spec);
         onProgress({
@@ -1879,7 +2148,7 @@ export async function decomposeCharacterPipeline(
 
       const exprSpecs = allSpecs.filter((s) => s.role === 'eye_closed' || s.role === 'mouth_open');
       const runExpressionTrack = async (): Promise<void> => {
-        await runInBatches(exprSpecs, 2, async (spec) => {
+        await runInBatches(exprSpecs, MAX_UPSTREAM_CONCURRENCY, async (spec) => {
           try {
             const { part, roiBox } = await extractSpec(spec);
             parts.push(part);
@@ -1904,27 +2173,48 @@ export async function decomposeCharacterPipeline(
     // Fill any remaining parts (either non-layer-model providers or fallback for any track that failed)
     const missingSpecs = allSpecs.filter((spec) => !parts.some((p) => p.role === spec.role));
     if (missingSpecs.length > 0) {
-      const extracted = await runInBatches(missingSpecs, 3, async (spec) => {
-        onProgress({
-          step: completed,
-          totalSteps: total,
-          stage: `extract_${spec.role}`,
-          message: `正在拆解部件：${spec.name}...`,
-        });
-        const { part, roiBox } = await extractSpec(spec);
-        completed++;
-        onProgress({
-          step: completed,
-          totalSteps: total,
-          stage: 'part_ready',
-          message: `已完成部件：${part.name}`,
-          part,
-          roiBox,
-        });
-        return part;
-      });
-      parts.push(...extracted);
+      const extracted = await runInBatches(
+        missingSpecs,
+        MAX_UPSTREAM_CONCURRENCY,
+        async (spec) => {
+          onProgress({
+            step: completed,
+            totalSteps: total,
+            stage: `extract_${spec.role}`,
+            message: `正在拆解部件：${spec.name}...`,
+          });
+          try {
+            const { part, roiBox } = await extractSpec(spec);
+            completed++;
+            onProgress({
+              step: completed,
+              totalSteps: total,
+              stage: 'part_ready',
+              message: `已完成部件：${part.name}`,
+              part,
+              roiBox,
+            });
+            return part;
+          } catch (err) {
+            // A single throttled / failed part must not take the whole rig down.
+            console.warn(`[Decompose] 部件「${spec.name}」拆解失败，已跳过：`, err);
+            return null;
+          }
+        }
+      );
+      parts.push(...extracted.filter((p): p is RigPart => Boolean(p)));
     }
+  }
+
+  if (parts.length === 0) {
+    throw new Error('拆件失败：所有图层均未生成（上游可能并发受限或暂时不可用，请稍后重试）。');
+  }
+
+  const stillMissing = allSpecs.filter((spec) => !parts.some((p) => p.role === spec.role));
+  if (stillMissing.length > 0) {
+    console.warn(
+      `[Decompose] 以下图层未能生成，已跳过：${stillMissing.map((s) => s.name).join('、')}`
+    );
   }
 
   parts.sort((a, b) => a.zIndex - b.zIndex);
@@ -1982,11 +2272,18 @@ export async function regenerateSinglePartByRole(
   );
 }
 
+/**
+ * Run `worker` over `items` with a hard concurrency cap. The cap is clamped to
+ * `MAX_UPSTREAM_CONCURRENCY`: the relay only tolerates a couple of simultaneous
+ * image jobs, and the real gate lives in `withUpstreamSlot` — this only keeps
+ * scheduling predictable (and prevents a stray `runInBatches(…, 3, …)`).
+ */
 async function runInBatches<T, R>(
   items: T[],
   concurrency: number,
   worker: (item: T) => Promise<R>
 ): Promise<R[]> {
+  const limit = Math.max(1, Math.min(concurrency, MAX_UPSTREAM_CONCURRENCY, items.length));
   const results: R[] = [];
   let idx = 0;
   async function next() {
@@ -1995,7 +2292,7 @@ async function runInBatches<T, R>(
       results[current] = await worker(items[current]);
     }
   }
-  const runners = Array.from({ length: Math.min(concurrency, items.length) }, () => next());
+  const runners = Array.from({ length: limit }, () => next());
   await Promise.all(runners);
   return results;
 }

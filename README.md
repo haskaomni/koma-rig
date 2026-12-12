@@ -120,10 +120,20 @@ GEMINI_API_KEY=your_gemini_api_key
 
 # 可选：自定义图像与视觉模型 ID
 IMAGE_MODEL=
+# 视觉模型（锚点识别）调用失败时会自动回退到 deepseek/deepseek-v4.1-flash-1017，
+# 即使填了中转站不支持的模型 ID（如某些 google/… 文本模型）也不会中断拆件
 VISION_MODEL=
 
 # 服务端端口（开发模式 Vite 默认代理到 3001，生产模式默认使用 PORT）
 PORT=3001
+
+# 上游并发保护：中转站对同时进行的图像任务有并发上限，超了会返回 429
+# 同时进行的上游图像请求上限（硬上限 2，只可调低）
+UPSTREAM_MAX_CONCURRENCY=2
+# 遇到 429 / 5xx / 网络抖动时的最大重试次数
+UPSTREAM_MAX_ATTEMPTS=5
+# 重试退避基数（毫秒，逐次翻倍 + 抖动，单次上限 30s）
+UPSTREAM_RETRY_BASE_MS=2000
 ```
 
 ### 3. 启动开发服务器
@@ -142,6 +152,10 @@ npm start
 ```
 
 生产模式下，Express 会直接托管 `dist/` 静态资源并挂载 `/api/*` 接口（可通过 `--port 9000` 或环境变量 `PORT` 指定端口）。
+
+> 拆件时会同时向中转站发起多个图像任务。上游通常限制并发数（超限返回 429 / `concurrency limit`），
+> 因此服务端统一用信号量把**在途请求限制在 2 个以内**（`UPSTREAM_MAX_CONCURRENCY`，硬上限 2），
+> 并在遇到 429 / 5xx / 网络抖动时按指数退避自动重试；单个图层失败只跳过该图层，不会中断整次拆件。
 
 ### 5. 一键部署到 Cloudflare Workers
 
