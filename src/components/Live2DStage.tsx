@@ -33,14 +33,14 @@ interface Live2DStageProps {
   model: AvatarModel;
   manualParams: RigParams;
   settings: ViewerSettings;
-  activeMotion: { id: MotionId; startedAt: number } | null;
+  activeMotions: Array<{ id: MotionId; startedAt: number; loop?: boolean }>;
   isRecording?: boolean;
   highlightedPartId: string | null;
   resetCameraTrigger: number;
   onFpsUpdate: (fps: number) => void;
   onEffectiveParamsSample?: (params: RigParams) => void;
   onLandmarksChange: (next: AvatarLandmarks) => void;
-  onMotionComplete: () => void;
+  onMotionComplete: (motionId: MotionId) => void;
 }
 
 declare global {
@@ -79,7 +79,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
     model,
     manualParams,
     settings,
-    activeMotion,
+    activeMotions,
     isRecording = false,
     highlightedPartId,
     resetCameraTrigger,
@@ -108,8 +108,8 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
   manualParamsRef.current = manualParams;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  const activeMotionRef = useRef(activeMotion);
-  activeMotionRef.current = activeMotion;
+  const activeMotionsRef = useRef(activeMotions);
+  activeMotionsRef.current = activeMotions;
   const isRecordingRef = useRef(isRecording);
   isRecordingRef.current = isRecording;
   const highlightedPartRef = useRef(highlightedPartId);
@@ -120,6 +120,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
   const smoothParamsRef = useRef<RigParams>({ ...manualParams });
   const externalMocapRef = useRef<{ frame: MocapFrame; receivedAt: number } | null>(null);
   const recorderRef = useRef<StageVideoRecorder | null>(null);
+  const lastBounceCycleRef = useRef<number>(-1);
   // Multi-touch pinch-to-zoom & two-finger pan tracking
   const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchStateRef = useRef<{
@@ -195,12 +196,18 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
     }
   }, [resetCameraTrigger]);
 
-  // Trigger bounce impulse when bounce motion starts
+  const prevHasBounceRef = useRef(false);
+  // Trigger bounce impulse when bounce motion is newly activated
   useEffect(() => {
-    if (activeMotion?.id === 'bounce') {
+    const hasBounce = activeMotions.some((m) => m.id === 'bounce');
+    if (hasBounce && !prevHasBounceRef.current) {
+      lastBounceCycleRef.current = 0;
       triggerBounceImpulse(physicsRef.current, 1.15);
+    } else if (!hasBounce) {
+      lastBounceCycleRef.current = -1;
     }
-  }, [activeMotion]);
+    prevHasBounceRef.current = hasBounce;
+  }, [activeMotions]);
 
   // Register global Phase-2 Motion Capture Bus (for future webcam / MediaPipe FaceLandmarker)
   useEffect(() => {
@@ -302,7 +309,7 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
         (desiredMicro - idleMicroWeightRef.current) * (1 - Math.exp(-microRate * dt));
       if (idleMicroWeightRef.current > 0.005) {
         const micro = evaluateOrganicIdle(now * 0.001);
-        const mw = idleMicroWeightRef.current * (activeMotionRef.current ? 0.35 : 0.65);
+        const mw = idleMicroWeightRef.current * (activeMotionsRef.current.length > 0 ? 0.35 : 0.65);
         if (micro.angleX !== undefined) target.angleX = Math.max(-30, Math.min(30, target.angleX + micro.angleX * mw));
         if (micro.angleY !== undefined) target.angleY = Math.max(-30, Math.min(30, target.angleY + micro.angleY * mw));
         if (micro.angleZ !== undefined) target.angleZ = Math.max(-30, Math.min(30, target.angleZ + micro.angleZ * mw));
@@ -312,29 +319,37 @@ export const Live2DStage = forwardRef<Live2DStageHandle, Live2DStageProps>(funct
         if (micro.eyeBallY !== undefined) target.eyeBallY = Math.max(-1, Math.min(1, target.eyeBallY + micro.eyeBallY * mw));
       }
 
-      // 3) Procedural Motion Override
-      const motion = activeMotionRef.current;
-      if (motion) {
-        const preset = MOTION_PRESETS.find((m) => m.id === motion.id);
-        const dur = preset?.durationMs || 1500;
-        const t = (now - motion.startedAt) / dur;
-        if (t >= 1) {
-          onMotionComplete();
-        } else {
-          const ov = evaluateMotion(motion.id, t);
-          if (ov.angleX !== undefined) target.angleX = Math.max(-30, Math.min(30, target.angleX + ov.angleX));
-          if (ov.angleY !== undefined) target.angleY = Math.max(-30, Math.min(30, target.angleY + ov.angleY));
-          if (ov.angleZ !== undefined) target.angleZ = Math.max(-30, Math.min(30, target.angleZ + ov.angleZ));
-          if (ov.bodyAngleX !== undefined) target.bodyAngleX = Math.max(-10, Math.min(10, target.bodyAngleX + ov.bodyAngleX));
-          if (ov.bodyAngleZ !== undefined) target.bodyAngleZ = Math.max(-10, Math.min(10, target.bodyAngleZ + ov.bodyAngleZ));
-          if (ov.eyeLOpen !== undefined) target.eyeLOpen = Math.max(0, Math.min(1, target.eyeLOpen * ov.eyeLOpen));
-          if (ov.eyeROpen !== undefined) target.eyeROpen = Math.max(0, Math.min(1, target.eyeROpen * ov.eyeROpen));
-          if (ov.mouthOpenY !== undefined) target.mouthOpenY = Math.max(target.mouthOpenY, ov.mouthOpenY);
-          if (ov.browY !== undefined) target.browY = Math.max(-1, Math.min(1, target.browY + ov.browY));
-          if (ov.eyeBallX !== undefined) target.eyeBallX = Math.max(-1, Math.min(1, target.eyeBallX + ov.eyeBallX));
-          if (ov.eyeBallY !== undefined) target.eyeBallY = Math.max(-1, Math.min(1, target.eyeBallY + ov.eyeBallY));
-          if (ov.cheekBlush !== undefined) target.cheekBlush = Math.max(0, Math.min(1, target.cheekBlush + ov.cheekBlush));
-          if (ov.wind !== undefined) target.wind = Math.max(target.wind, ov.wind);
+      // 3) Procedural Motion Overrides (supports multi-selected simultaneous looping motions!)
+      const motions = activeMotionsRef.current;
+      if (motions.length > 0) {
+        for (const motion of motions) {
+          const preset = MOTION_PRESETS.find((m) => m.id === motion.id);
+          const dur = preset?.durationMs || 1500;
+          const rawT = Math.max(0, (now - motion.startedAt) / dur);
+          if (!motion.loop && rawT >= 1) {
+            onMotionComplete(motion.id);
+          } else {
+            const cycle = Math.floor(rawT);
+            if (motion.loop && motion.id === 'bounce' && cycle > lastBounceCycleRef.current) {
+              lastBounceCycleRef.current = cycle;
+              triggerBounceImpulse(physicsRef.current, 1.05);
+            }
+            const t = motion.loop ? rawT % 1 : rawT;
+            const ov = evaluateMotion(motion.id, t);
+            if (ov.angleX !== undefined) target.angleX = Math.max(-30, Math.min(30, target.angleX + ov.angleX));
+            if (ov.angleY !== undefined) target.angleY = Math.max(-30, Math.min(30, target.angleY + ov.angleY));
+            if (ov.angleZ !== undefined) target.angleZ = Math.max(-30, Math.min(30, target.angleZ + ov.angleZ));
+            if (ov.bodyAngleX !== undefined) target.bodyAngleX = Math.max(-10, Math.min(10, target.bodyAngleX + ov.bodyAngleX));
+            if (ov.bodyAngleZ !== undefined) target.bodyAngleZ = Math.max(-10, Math.min(10, target.bodyAngleZ + ov.bodyAngleZ));
+            if (ov.eyeLOpen !== undefined) target.eyeLOpen = Math.max(0, Math.min(1, target.eyeLOpen * ov.eyeLOpen));
+            if (ov.eyeROpen !== undefined) target.eyeROpen = Math.max(0, Math.min(1, target.eyeROpen * ov.eyeROpen));
+            if (ov.mouthOpenY !== undefined) target.mouthOpenY = Math.max(target.mouthOpenY, ov.mouthOpenY);
+            if (ov.browY !== undefined) target.browY = Math.max(-1, Math.min(1, target.browY + ov.browY));
+            if (ov.eyeBallX !== undefined) target.eyeBallX = Math.max(-1, Math.min(1, target.eyeBallX + ov.eyeBallX));
+            if (ov.eyeBallY !== undefined) target.eyeBallY = Math.max(-1, Math.min(1, target.eyeBallY + ov.eyeBallY));
+            if (ov.cheekBlush !== undefined) target.cheekBlush = Math.max(0, Math.min(1, target.cheekBlush + ov.cheekBlush));
+            if (ov.wind !== undefined) target.wind = Math.max(target.wind, ov.wind);
+          }
         }
       }
 

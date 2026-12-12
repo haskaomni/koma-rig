@@ -133,7 +133,9 @@ export default function App() {
   const [params, setParams] = useState<RigParams>({ ...DEFAULT_RIG_PARAMS });
   const [liveParams, setLiveParams] = useState<RigParams>({ ...DEFAULT_RIG_PARAMS });
   const [activeExpression, setActiveExpression] = useState<ExpressionId>('normal');
-  const [activeMotion, setActiveMotion] = useState<{ id: MotionId; startedAt: number } | null>(null);
+  const [activeMotions, setActiveMotions] = useState<
+    Array<{ id: MotionId; startedAt: number; loop?: boolean }>
+  >([]);
   const [fps, setFps] = useState<number>(60);
   const [highlightedPartId, setHighlightedPartId] = useState<string | null>(null);
   const [resetCameraTrigger, setResetCameraTrigger] = useState(0);
@@ -308,7 +310,14 @@ export default function App() {
   const handleMotionClick = useCallback((motionId: MotionId) => {
     lastUserActivityAtRef.current = performance.now() + 2000;
     setIdleActCombo(null);
-    setActiveMotion({ id: motionId, startedAt: performance.now() });
+    setActiveMotions((curr) => {
+      const existsLoop = curr.some((m) => m.id === motionId && m.loop);
+      if (existsLoop) {
+        return curr.filter((m) => !(m.id === motionId && m.loop));
+      }
+      // Multi-select: keep existing manually looped motions, drop one-shot auto motions, add newly selected motion
+      return [...curr.filter((m) => m.loop), { id: motionId, startedAt: performance.now(), loop: true }];
+    });
   }, []);
 
   const handleResetParams = useCallback(() => {
@@ -316,7 +325,7 @@ export default function App() {
     autoSelectedExprRef.current = false;
     setIdleActCombo(null);
     setActiveExpression('normal');
-    setActiveMotion(null);
+    setActiveMotions([]);
     setParams({ ...DEFAULT_RIG_PARAMS });
     showToast(t('toast.paramsReset'));
   }, [showToast, t]);
@@ -339,8 +348,10 @@ export default function App() {
           if (autoSelectedExprRef.current) {
             autoSelectedExprRef.current = false;
             setActiveExpression('normal');
-            setActiveMotion(null);
+            setActiveMotions((curr) => curr.filter((m) => m.loop));
             setParams({ ...DEFAULT_RIG_PARAMS });
+          } else {
+            setActiveMotions((curr) => curr.filter((m) => m.loop));
           }
         }
         return { ...s, [key]: nextVal };
@@ -386,11 +397,13 @@ export default function App() {
         showToast(t('toast.stageNotReady'));
         return;
       }
+      // Start tight-framed HD recording under full manual control (keep user's looped motions, drop one-shot auto motions)
       isRecordingRef.current = true;
       recordStartedAtRef.current = performance.now();
       setRecordElapsedSec(0);
       setRecordMeta({ width: info.width, height: info.height, ext: info.ext });
-      setActiveMotion(null);
+      setIdleActCombo(null);
+      setActiveMotions((curr) => curr.filter((m) => m.loop));
       setToast(null);
       setIsRecording(true);
     } catch (err: any) {
@@ -411,7 +424,6 @@ export default function App() {
   // whenever the user's mouse has been still for a moment, and yields immediately when they move!
   useEffect(() => {
     const onUserMove = (e: PointerEvent) => {
-      if (isRecordingRef.current) return;
       const dist = Math.hypot(
         e.clientX - lastPointerXYRef.current.x,
         e.clientY - lastPointerXYRef.current.y
@@ -425,7 +437,6 @@ export default function App() {
       }
     };
     const onUserAction = () => {
-      if (isRecordingRef.current) return;
       lastUserActivityAtRef.current = performance.now();
     };
     window.addEventListener('pointermove', onUserMove, { passive: true });
@@ -441,11 +452,12 @@ export default function App() {
   }, [applyExpressionPreset]);
 
   // Random Dock Expression × Motion Auto-Rotator:
-  // - During recording: launches lively Expression × Motion combos immediately (450ms–1050ms gaps)
-  // - During idle browsing: runs after mouse stillness (~1.8s) with 800ms–2000ms random gaps
+  // Only runs during idle browsing when `settings.autoIdle` is ON and NOT recording
+  // (during recording, the user has 100% manual control over expressions, multi-select motions, and gaze).
   useEffect(() => {
     const canAutoPlay =
-      (isRecording || settings.autoIdle) &&
+      !isRecording &&
+      settings.autoIdle &&
       !settings.editLandmarks &&
       !creatorOpen &&
       !settingsOpen &&
@@ -457,7 +469,7 @@ export default function App() {
     }
 
     // Wait until any currently playing motion finishes before scheduling the next random combo
-    if (activeMotion !== null) return;
+    if (activeMotions.length > 0) return;
 
     let timerId: number | null = null;
     let cancelled = false;
@@ -468,10 +480,7 @@ export default function App() {
       const prevMotion = lastAutoComboRef.current.motion;
       const prevExpr = lastAutoComboRef.current.expr;
 
-      // During recording, prioritize vivid non-neutral expressions so every beat feels expressive
-      const exprPool = isRecordingRef.current
-        ? EXPRESSION_PRESETS.filter((e) => e.id !== 'normal' && e.id !== prevExpr)
-        : EXPRESSION_PRESETS.filter((e) => e.id !== prevExpr);
+      const exprPool = EXPRESSION_PRESETS.filter((e) => e.id !== prevExpr);
       const pickedExpr =
         exprPool[Math.floor(Math.random() * exprPool.length)] || EXPRESSION_PRESETS[0];
 
@@ -487,7 +496,7 @@ export default function App() {
 
       lastAutoComboRef.current = { expr: pickedExpr.id, motion: pickedMotion.id };
       applyExpressionPreset(pickedExpr.id, true);
-      setActiveMotion({ id: pickedMotion.id, startedAt: performance.now() });
+      setActiveMotions([{ id: pickedMotion.id, startedAt: performance.now(), loop: false }]);
       setIdleActCombo({ expr: pickedExpr.id, motion: pickedMotion.id });
     };
 
@@ -495,37 +504,27 @@ export default function App() {
       if (cancelled) return;
       timerId = window.setTimeout(() => {
         if (cancelled) return;
-        if (!isRecordingRef.current) {
-          const now = performance.now();
-          const idleFor =
-            lastUserActivityAtRef.current === 0
-              ? MOUSE_IDLE_THRESHOLD_MS
-              : now - lastUserActivityAtRef.current;
+        const now = performance.now();
+        const idleFor =
+          lastUserActivityAtRef.current === 0
+            ? MOUSE_IDLE_THRESHOLD_MS
+            : now - lastUserActivityAtRef.current;
 
-          if (idleFor < MOUSE_IDLE_THRESHOLD_MS) {
-            scheduleNext(Math.max(300, MOUSE_IDLE_THRESHOLD_MS - idleFor + 150));
-            return;
-          }
+        if (idleFor < MOUSE_IDLE_THRESHOLD_MS) {
+          scheduleNext(Math.max(300, MOUSE_IDLE_THRESHOLD_MS - idleFor + 150));
+          return;
         }
         triggerRandomCombo();
       }, delayMs);
     };
 
-    if (isRecording) {
-      // Right when recording starts, fire the first combo almost immediately (~200ms);
-      // subsequent combos during recording have brisk 450–1050ms breathing gaps.
-      const justStarted = performance.now() - recordStartedAtRef.current < 600;
-      const gapMs = justStarted ? 200 : Math.round(450 + Math.random() * 600);
-      scheduleNext(gapMs);
-    } else {
-      const randomGapMs = Math.round(800 + Math.random() * 1200);
-      const now = performance.now();
-      const waitForMouseIdle =
-        lastUserActivityAtRef.current === 0
-          ? 0
-          : Math.max(0, MOUSE_IDLE_THRESHOLD_MS - (now - lastUserActivityAtRef.current));
-      scheduleNext(waitForMouseIdle + randomGapMs);
-    }
+    const randomGapMs = Math.round(800 + Math.random() * 1200);
+    const now = performance.now();
+    const waitForMouseIdle =
+      lastUserActivityAtRef.current === 0
+        ? 0
+        : Math.max(0, MOUSE_IDLE_THRESHOLD_MS - (now - lastUserActivityAtRef.current));
+    scheduleNext(waitForMouseIdle + randomGapMs);
 
     return () => {
       cancelled = true;
@@ -540,7 +539,7 @@ export default function App() {
     creatorOpen,
     settingsOpen,
     historyOpen,
-    activeMotion,
+    activeMotions.length,
     applyExpressionPreset,
   ]);
 
@@ -685,7 +684,7 @@ export default function App() {
   const applyModelToStage = useCallback((nextModel: AvatarModel) => {
     setModel(nextModel);
     setActiveExpression('normal');
-    setActiveMotion(null);
+    setActiveMotions([]);
     setParams({ ...DEFAULT_RIG_PARAMS });
     setResetCameraTrigger((n) => n + 1);
     setActiveModelId(nextModel.id);
@@ -1387,14 +1386,16 @@ export default function App() {
               model={model}
               manualParams={params}
               settings={settings}
-              activeMotion={activeMotion}
+              activeMotions={activeMotions}
               isRecording={isRecording}
               highlightedPartId={highlightedPartId}
               resetCameraTrigger={resetCameraTrigger}
               onFpsUpdate={setFps}
               onEffectiveParamsSample={setLiveParams}
               onLandmarksChange={handleLandmarksChange}
-              onMotionComplete={() => setActiveMotion(null)}
+              onMotionComplete={(doneId) =>
+                setActiveMotions((curr) => curr.filter((m) => !(m.id === doneId && !m.loop)))
+              }
             />
 
             {/* Floating Live Recording Control Bar (pure UI overlay, never baked into exported video) */}
@@ -1544,7 +1545,7 @@ export default function App() {
                       {t('dock.motion')}
                     </span>
                     {MOTION_PRESETS.map((m) => {
-                      const active = activeMotion?.id === m.id;
+                      const active = activeMotions.some((am) => am.id === m.id);
                       return (
                         <button
                           key={m.id}
@@ -1650,7 +1651,7 @@ export default function App() {
                 {t('dock.motion')}
               </span>
               {MOTION_PRESETS.map((m) => {
-                const active = activeMotion?.id === m.id;
+                const active = activeMotions.some((am) => am.id === m.id);
                 return (
                   <button
                     key={m.id}

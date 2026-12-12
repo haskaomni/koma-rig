@@ -54,11 +54,11 @@ export const TRANSLATIONS = {
     'hud.dropPaste': '拖入/粘贴图片换立绘',
     'hud.autoIdlePrefix': '自由演出',
     'hud.dismissToast': '点击关闭提示',
-    'rec.autoLooping': '自动轮播表情与动作中',
+    'rec.autoLooping': '手动控制录制中 · 可自由切换表情与动作',
     'rec.stopAndDownload': '结束并下载',
     'rec.start': '录制视频',
     'rec.stop': '结束 {time}',
-    'rec.startTitle': '点击开始录制角色紧凑画幅视频（自动循环演示动作与表情）',
+    'rec.startTitle': '点击开始录制角色紧凑画幅视频（支持手动控制表情与多选动作）',
     'rec.stopTitle': '点击结束录制并自动下载视频',
 
     // Bottom Dock
@@ -448,11 +448,11 @@ export const TRANSLATIONS = {
     'hud.dropPaste': 'Drop/Paste Image',
     'hud.autoIdlePrefix': 'Auto Perform',
     'hud.dismissToast': 'Click to dismiss',
-    'rec.autoLooping': 'Auto-cycling expressions & motions',
+    'rec.autoLooping': 'Recording · Manual control active',
     'rec.stopAndDownload': 'Stop & Download',
     'rec.start': 'Record',
     'rec.stop': 'Stop {time}',
-    'rec.startTitle': 'Start tight-framed HD video recording (auto-cycles expressions & motions)',
+    'rec.startTitle': 'Start tight-framed HD video recording (full manual control over expressions & motions)',
     'rec.stopTitle': 'Stop recording and download video',
 
     // Bottom Dock
@@ -842,11 +842,11 @@ export const TRANSLATIONS = {
     'hud.dropPaste': '画像ドロップ/貼付で変更',
     'hud.autoIdlePrefix': '自動演出',
     'hud.dismissToast': 'クリックして閉じる',
-    'rec.autoLooping': '表情・モーションを自動再生中',
+    'rec.autoLooping': '録画中 · 表情・モーションを手動操作可能',
     'rec.stopAndDownload': '終了して保存',
     'rec.start': '動画録画',
     'rec.stop': '停止 {time}',
-    'rec.startTitle': 'キャラクターの録画を開始（表情・モーションを自動でループ再生）',
+    'rec.startTitle': 'キャラクターの録画を開始（表情・モーションを手動操作しながら録画）',
     'rec.stopTitle': '録画を終了して動画をダウンロード',
 
     // Bottom Dock
