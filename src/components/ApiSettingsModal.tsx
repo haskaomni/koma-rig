@@ -288,22 +288,37 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
           {activeProvider === 'relay' ? (
             <div className="space-y-4 rounded-xl border border-[#E5E0D6] bg-white p-4">
               {/* VibeShell Free Quota Callout */}
-              <div className="rounded-xl border border-[#254EDB]/25 bg-[#EEF2FD]/75 px-3.5 py-2.5 flex items-center justify-between gap-3 flex-wrap">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Sparkles className="w-4 h-4 text-[#254EDB] shrink-0" />
-                  <p className="text-[11.5px] text-[#1E3A8A] leading-snug">
-                    {t('api.vibeShellFreeBanner')}
-                  </p>
+              <div className="rounded-xl border border-[#254EDB]/25 bg-[#EEF2FD]/75 px-3.5 py-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Sparkles className="w-4 h-4 text-[#254EDB] shrink-0" />
+                    <p className="text-[11.5px] text-[#1E3A8A] leading-snug">
+                      {t('api.vibeShellFreeBanner')}
+                    </p>
+                  </div>
+                  <a
+                    href={PROVIDER_DEFAULTS.relay.keyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-xs transition shrink-0 whitespace-nowrap"
+                  >
+                    {t('api.vibeShellFreeCta')}
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
                 </div>
-                <a
-                  href={PROVIDER_DEFAULTS.relay.keyUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-xs transition shrink-0 whitespace-nowrap"
-                >
-                  {t('api.vibeShellFreeCta')}
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+                <p className="border-t border-[#254EDB]/15 pt-2 text-[11px] text-[#1E3A8A]/90 leading-snug">
+                  {t('api.vibeShellSuitePrefix')}
+                  <a
+                    href="https://mawari.vibeshell.ai/?from=koma&slot=api_modal"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-0.5 font-semibold text-[#1A7F74] hover:underline"
+                  >
+                    {t('api.vibeShellSuiteLink')}
+                    <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                  </a>
+                  {t('api.vibeShellSuiteSuffix')}
+                </p>
               </div>
 
               {/* Base URL */}

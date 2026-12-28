@@ -15,7 +15,7 @@
 [![Gemini](https://img.shields.io/badge/Model-Gemini_Nano_Banana_3-4285F4?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](./LICENSE)
 
-**オンラインデモ（Live Demo）**：[https://koma.vibeshell.ai](https://koma.vibeshell.ai) ｜ **デモ動画（Demo Video）**：['薔薇のゴシック少女'のダイナミックな動きを見る（MP4）](https://file.vibeshell.ai/f/permanent/2wgS0a7.mp4)
+**オンラインデモ（Live Demo）**：[https://koma.vibeshell.ai](https://koma.vibeshell.ai) ｜ **デモ動画（Demo Video）**：['薔薇のゴシック少女'のダイナミックな動きを見る（MP4）](https://file.vibeshell.ai/f/permanent/2wgS0a7.mp4) ｜ **姉妹プロジェクト**：[Mawari · 360° 3D キャラクタースタジオ](https://mawari.vibeshell.ai/?from=koma&slot=readme)
 
 <br />
 
@@ -32,6 +32,17 @@
 静止した 2D キャラクターイラストをアップロードするか、プロンプトから透明背景の立ち絵を直接生成するだけで、**Gemini Nano Banana 3** がピクセル単位で位置を合わせた RGBA レイヤー（髪、ツインテール、顔のベース、白目・瞳、閉眼・口形の差分、眉、体など）へ自動分解します。ブラウザ上でリアルタイムのメッシュ変形とバネ物理エンジンによって動かし、構造化されたリグ付きアセットパッケージをワンクリックで書き出せます。
 
 > **API キー不要で体験可能**：Nano Banana 3 で精密に分解した 12 層の透明 RGBA サンプルモデル**「ゴシックツインテール少女」**と、ローカル輪郭高速分解エンジンを内蔵。開いただけで、3 軸の頭部追跡、ツインテールのバネ物理、表情・口形差分、メッシュアンカーのキャリブレーションをすぐに試せます。
+
+---
+
+## VibeShell キャラクター制作スイート
+
+同じ 2D 正面立ち絵と 1 つの [VibeShell API キー](https://vibeshell.ai/relay/)（残高共通）で、2 つのオープンソース工房をまとめて活用できます：
+
+| プロジェクト | 役割 | 主な機能 | リンク |
+| :--- | :--- | :--- | :--- |
+| **KomaRig**（このリポジトリ） | 2D 動くアバター | AI パーツ分解、リアルタイム Live2D 風リギング、物理演算＆会話 | [koma.vibeshell.ai](https://koma.vibeshell.ai) |
+| **Mawari** | 360° 3D フィギュア蔵館 | 360° 回転フィギュア生成、アクリル展示＆単一 HTML 書き出し | [GitHub](https://github.com/haskaomni/mawari) · [mawari.vibeshell.ai](https://mawari.vibeshell.ai/?from=koma&slot=readme) |
 
 ---
 

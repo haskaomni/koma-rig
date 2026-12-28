@@ -31,6 +31,8 @@ import {
   FileSpreadsheet,
   MessageSquareHeart,
   Wrench,
+  Box,
+  ExternalLink,
 } from 'lucide-react';
 import type {
   AppMode,
@@ -2195,6 +2197,18 @@ export default function App() {
             }}
           />
 
+          <a
+            href="https://mawari.vibeshell.ai/?from=koma&slot=header"
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t('header.sisterMawariTitle')}
+            className="hidden sm:inline-flex lg:hidden xl:inline-flex items-center gap-1.5 rounded-lg border border-[#1A7F74]/25 bg-[#E5F4F1]/75 hover:bg-[#E5F4F1] hover:border-[#1A7F74]/50 px-2 py-1.5 text-[11.5px] font-semibold text-[#16685F] transition whitespace-nowrap shrink-0"
+          >
+            <Box className="w-3.5 h-3.5 text-[#1A7F74] shrink-0" />
+            <span>{t('header.sisterMawari')}</span>
+            <ExternalLink className="w-2.5 h-2.5 opacity-70 shrink-0" />
+          </a>
+
           <button
             onClick={() => {
               setMobileSheet('none');
@@ -2377,6 +2391,30 @@ export default function App() {
                     <Copy className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">{t('obs.copyChroma')}</span>
                   </button>
+                </div>
+
+                <div className="h-[1px] bg-[#EFEBE2] mx-1.5" />
+
+                {/* Section: VibeShell Suite */}
+                <div className="px-1">
+                  <div className="px-1.5 pt-0.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#8C867D]">
+                    {t('header.menuSectionSuite')}
+                  </div>
+                  <a
+                    href="https://mawari.vibeshell.ai/?from=koma&slot=menu"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block rounded-lg px-2.5 py-2 bg-[#E5F4F1]/55 hover:bg-[#E5F4F1] border border-[#1A7F74]/20 transition"
+                  >
+                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#16685F]">
+                      <Box className="w-3.5 h-3.5 text-[#1A7F74] shrink-0" />
+                      <span>Mawari · 360°</span>
+                      <ExternalLink className="w-3 h-3 text-[#1A7F74] ml-auto shrink-0" />
+                    </div>
+                    <p className="text-[10.5px] text-[#35635D] mt-0.5 leading-snug">
+                      {t('header.sisterMawariMenuDesc')}
+                    </p>
+                  </a>
                 </div>
 
                 <div className="h-[1px] bg-[#EFEBE2] mx-1.5" />

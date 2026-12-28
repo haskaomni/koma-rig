@@ -15,7 +15,7 @@
 [![Gemini](https://img.shields.io/badge/Model-Gemini_Nano_Banana_3-4285F4?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](./LICENSE)
 
-**在线体验（Live Demo）**：[https://koma.vibeshell.ai](https://koma.vibeshell.ai) ｜ **实时演示视频（Demo Video）**：[观看「蔷薇哥特少女」大幅动作演示 (MP4)](https://file.vibeshell.ai/f/permanent/2wgS0a7.mp4)
+**在线体验（Live Demo）**：[https://koma.vibeshell.ai](https://koma.vibeshell.ai) ｜ **实时演示视频（Demo Video）**：[观看「蔷薇哥特少女」大幅动作演示 (MP4)](https://file.vibeshell.ai/f/permanent/2wgS0a7.mp4) ｜ **姐妹项目**：[Mawari · 360° 3D 手办工坊](https://mawari.vibeshell.ai/?from=koma&slot=readme)
 
 <br />
 
@@ -32,6 +32,17 @@
 只需上传一张静态 2D 角色插画——或直接用提示词生成透明底立绘——KomaRig 即可调用 **Gemini Nano Banana 3** 自动完成像素级对齐的 RGBA 图层拆件（头发、双马尾、脸部基底、眼白/瞳孔、闭眼与口型差分、眉毛、身体等），并在浏览器内通过实时网格变形（Mesh Deformation）与弹簧物理引擎驱动，最终一键导出结构化绑骨资产包。
 
 > **免 API Key 即可体验**：内置由 Nano Banana 3 精细拆解的 12 层透明 RGBA 示例模型 **「哥特双马尾少女」** 以及本地轮廓快速拆件引擎，打开即可体验三轴头部追踪、双马尾弹簧物理、表情/口型差分与网格锚点校准。
+
+---
+
+## VibeShell 角色创作全家桶
+
+同一张 2D 正面立绘 + 同一个 [VibeShell API Key](https://vibeshell.ai/relay/)，余额共享、即可同时玩转两个开源工作台：
+
+| 项目 | 定位 | 核心能力 | 入口 |
+| :--- | :--- | :--- | :--- |
+| **KomaRig**（当前仓库） | 2D 活体虚拟形象 | AI 拆件、实时 Live2D 风格绑骨、物理引擎与 Galgame 对话 | [koma.vibeshell.ai](https://koma.vibeshell.ai) |
+| **Mawari** | 360° 3D 手办藏馆 | 生成 360° 旋转转台手办、亚克力展柜把玩与离线单文件 HTML 导出 | [GitHub](https://github.com/haskaomni/mawari) · [mawari.vibeshell.ai](https://mawari.vibeshell.ai/?from=koma&slot=readme) |
 
 ---
 

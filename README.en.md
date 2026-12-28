@@ -15,7 +15,7 @@
 [![Gemini](https://img.shields.io/badge/Model-Gemini_Nano_Banana_3-4285F4?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](./LICENSE)
 
-**Live Demo**: [https://koma.vibeshell.ai](https://koma.vibeshell.ai) | **Demo Video**: [Watch the “Rose Gothic Girl” full-range motion demo (MP4)](https://file.vibeshell.ai/f/permanent/2wgS0a7.mp4)
+**Live Demo**: [https://koma.vibeshell.ai](https://koma.vibeshell.ai) | **Demo Video**: [Watch the “Rose Gothic Girl” full-range motion demo (MP4)](https://file.vibeshell.ai/f/permanent/2wgS0a7.mp4) | **Sister Project**: [Mawari · 360° 3D Character Studio](https://mawari.vibeshell.ai/?from=koma&slot=readme)
 
 <br />
 
@@ -32,6 +32,17 @@
 Upload a static 2D character illustration—or generate a character with a transparent background directly from a prompt—and KomaRig uses **Gemini Nano Banana 3** to automatically create pixel-aligned RGBA layers (hair, twin tails, face base, sclerae/pupils, closed-eye and mouth-shape variants, eyebrows, body, and more). It then animates them in the browser with real-time mesh deformation and a spring physics engine, and exports a structured rigged asset package with one click.
 
 > **Try it without an API key**: KomaRig includes the **“Gothic Twin-Tail Girl”** sample model with 12 transparent RGBA layers precisely separated by Nano Banana 3, plus a local contour-based quick decomposition engine. Open the app to try three-axis head tracking, twin-tail spring physics, expression/mouth-shape variants, and mesh anchor calibration right away.
+
+---
+
+## VibeShell Character Suite
+
+One 2D portrait + one [VibeShell API Key](https://vibeshell.ai/relay/) with a shared balance powers both open-source studios:
+
+| Project | Focus | Core Capabilities | Links |
+| :--- | :--- | :--- | :--- |
+| **KomaRig** (this repo) | 2D Living Avatar | AI layer decomposition, real-time Live2D-style rigging, physics & Galgame chat | [koma.vibeshell.ai](https://koma.vibeshell.ai) |
+| **Mawari** | 360° 3D Figurine Vault | 360° turntable figurine generator, acrylic showcase & offline standalone HTML export | [GitHub](https://github.com/haskaomni/mawari) · [mawari.vibeshell.ai](https://mawari.vibeshell.ai/?from=koma&slot=readme) |
 
 ---
 
