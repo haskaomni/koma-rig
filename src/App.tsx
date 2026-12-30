@@ -77,10 +77,16 @@ import { ApiSettingsModal } from './components/ApiSettingsModal';
 import { HistoryDrawer } from './components/HistoryDrawer';
 import {
   type ApiProviderMode,
+  type VibeShellAccountInfo,
   checkApiHealth,
+  consumeTopupCancelledFlag,
+  consumeVibeShellConnectCallback,
+  fetchVibeShellAccount,
   generatePersonaApi,
   getStoredApiConfig,
+  getStoredApiProfiles,
   regeneratePartApi,
+  setStoredApiProfiles,
   streamCharacterChatApi,
 } from './services/api';
 import { useI18n } from './i18n/I18nContext';
@@ -312,6 +318,7 @@ export default function App() {
   const [exportingRecordId, setExportingRecordId] = useState<string | null>(null);
   const [hasServerKey, setHasServerKey] = useState(false);
   const [hasApiKey, setHasApiKey] = useState(() => Boolean(getStoredApiConfig().apiKey.trim()));
+  const [vibeShellAccount, setVibeShellAccount] = useState<VibeShellAccountInfo | null>(null);
   const [activeProvider, setActiveProvider] = useState<ApiProviderMode>(
     () => getStoredApiConfig().provider
   );
@@ -398,11 +405,19 @@ export default function App() {
     [refreshHistoryLists]
   );
 
+  const refreshVibeShellAccount = useCallback(async () => {
+    const localCfg = getStoredApiConfig();
+    const info = await fetchVibeShellAccount(localCfg);
+    setVibeShellAccount(info);
+    return info;
+  }, []);
+
   const refreshHealth = useCallback(async () => {
     const localCfg = getStoredApiConfig();
     const hasLocalKey = Boolean(localCfg.apiKey.trim());
     setActiveProvider(localCfg.provider);
     setHasApiKey(hasLocalKey);
+    fetchVibeShellAccount(localCfg).then((info) => setVibeShellAccount(info));
     try {
       const h = await checkApiHealth();
       setHasServerKey(h.hasServerKey);
@@ -415,7 +430,46 @@ export default function App() {
 
   useEffect(() => {
     refreshHealth();
-  }, [refreshHealth]);
+    const onFocus = () => {
+      refreshVibeShellAccount();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [refreshHealth, refreshVibeShellAccount]);
+
+  useEffect(() => {
+    if (consumeTopupCancelledFlag()) {
+      showToast(t('api.topupCancelled'));
+    }
+    let cancelled = false;
+    consumeVibeShellConnectCallback().then((result) => {
+      if (cancelled || !result) return;
+      if (result.status === 'connected') {
+        const profiles = getStoredApiProfiles();
+        setStoredApiProfiles({
+          ...profiles,
+          activeProvider: 'relay',
+          relay: {
+            ...profiles.relay,
+            baseUrl: result.baseUrl,
+            apiKey: result.apiKey,
+          },
+        });
+        setVibeShellAccount(result.account);
+        const bal = Number(result.account.billing.total_available_usd ?? 0).toFixed(2);
+        const name = result.account.user.name || `#${result.account.user.id}`;
+        showToast(t('api.connectSuccess', { name, balance: bal }));
+        refreshHealth();
+      } else if (result.status === 'cancelled') {
+        showToast(t('api.connectCancelled'));
+      } else {
+        showToast(t('api.connectFailed', { msg: result.message }));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshHealth, showToast, t]);
 
   const applyExpressionPreset = useCallback((exprId: ExpressionId, isAuto = false) => {
     autoSelectedExprRef.current = isAuto;
@@ -2246,6 +2300,13 @@ export default function App() {
             <span className="hidden md:inline">
               {hasApiKey ? t('header.apiConnected', { provider: providerShortLabel }) : t('header.apiSettings')}
             </span>
+            {hasApiKey &&
+              activeProvider === 'relay' &&
+              vibeShellAccount?.billing?.total_available_usd !== undefined && (
+                <span className="hidden sm:inline font-mono-num text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-white/80 text-[#166A45] border border-[#1F8A5B]/20">
+                  ${Number(vibeShellAccount.billing.total_available_usd).toFixed(2)}
+                </span>
+              )}
           </button>
 
           {/* Unified Top-Right Dropdown Menu (Import/Export, OBS, Language, GitHub, FPS) */}
@@ -3454,6 +3515,10 @@ export default function App() {
       <ApiSettingsModal
         open={settingsOpen}
         hasServerKey={hasServerKey}
+        vibeShellAccount={vibeShellAccount}
+        onRefreshAccount={() => {
+          refreshVibeShellAccount();
+        }}
         onClose={() => setSettingsOpen(false)}
         onKeySaved={refreshHealth}
       />

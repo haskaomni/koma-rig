@@ -136,7 +136,15 @@ export function buildRelayHeaders(cfg: ProviderConfig, baseUrl: string, json = t
   if (json) {
     headers['Content-Type'] = 'application/json';
   }
-  if (baseUrl.includes('openrouter.ai')) {
+  const lowUrl = (baseUrl || '').toLowerCase();
+  if (
+    lowUrl.includes('vibeshell.ai') ||
+    lowUrl.includes('127.0.0.1:5005') ||
+    lowUrl.includes('localhost:5005')
+  ) {
+    headers['X-VibeShell-App'] = 'koma';
+  }
+  if (lowUrl.includes('openrouter.ai')) {
     headers['HTTP-Referer'] = 'https://github.com/haskaomni/koma-rig';
     headers['X-Title'] = 'KomaRig';
   }

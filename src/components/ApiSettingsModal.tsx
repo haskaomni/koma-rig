@@ -21,15 +21,19 @@ import {
   type ApiProviderMode,
   type ChatModelOption,
   type StoredApiProfiles,
+  type VibeShellAccountInfo,
   GOOGLE_CHAT_MODEL_PRESETS,
   PROVIDER_DEFAULTS,
   RELAY_CHAT_MODEL_PRESETS,
   RELAY_PRESETS,
+  buildVibeShellTopupUrl,
   fetchChatModelsApi,
   getActiveApiConfig,
   getDefaultProfiles,
   getStoredApiProfiles,
+  isVibeShellBaseUrl,
   setStoredApiProfiles,
+  startVibeShellConnect,
   testConnectionApi,
 } from '../services/api';
 import { useI18n } from '../i18n/I18nContext';
@@ -37,6 +41,8 @@ import { useI18n } from '../i18n/I18nContext';
 interface ApiSettingsModalProps {
   open: boolean;
   hasServerKey: boolean;
+  vibeShellAccount?: VibeShellAccountInfo | null;
+  onRefreshAccount?: () => void;
   onClose: () => void;
   onKeySaved: () => void;
 }
@@ -44,6 +50,8 @@ interface ApiSettingsModalProps {
 export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
   open,
   hasServerKey,
+  vibeShellAccount,
+  onRefreshAccount,
   onClose,
   onKeySaved,
 }) => {
@@ -287,7 +295,7 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
           {/* Independent Form Panel: RELAY */}
           {activeProvider === 'relay' ? (
             <div className="space-y-4 rounded-xl border border-[#E5E0D6] bg-white p-4">
-              {/* VibeShell Free Quota Callout */}
+              {/* VibeShell One-Click Connect & Account Balance Callout */}
               <div className="rounded-xl border border-[#254EDB]/25 bg-[#EEF2FD]/75 px-3.5 py-2.5 space-y-2">
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-2 min-w-0">
@@ -296,16 +304,57 @@ export const ApiSettingsModal: React.FC<ApiSettingsModalProps> = ({
                       {t('api.vibeShellFreeBanner')}
                     </p>
                   </div>
-                  <a
-                    href={PROVIDER_DEFAULTS.relay.keyUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-xs transition shrink-0 whitespace-nowrap"
-                  >
-                    {t('api.vibeShellFreeCta')}
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => startVibeShellConnect(profiles.relay.baseUrl)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-3 py-1.5 text-[11px] font-bold text-white shadow-xs transition cursor-pointer whitespace-nowrap"
+                    >
+                      <Plug className="w-3 h-3" />
+                      {t('api.connectOneClick')}
+                    </button>
+                    <a
+                      href={PROVIDER_DEFAULTS.relay.keyUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#254EDB]/25 bg-white/80 hover:bg-white px-2 py-1.5 text-[10.5px] font-semibold text-[#1E3A8A] transition whitespace-nowrap"
+                    >
+                      {t('api.vibeShellFreeCta')}
+                      <ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+                  </div>
                 </div>
+                {vibeShellAccount && isVibeShellBaseUrl(profiles.relay.baseUrl) && (
+                  <div className="border-t border-[#254EDB]/15 pt-2 flex items-center justify-between gap-2 flex-wrap text-[11px] text-[#1E3A8A]">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold">
+                        {t('api.connectedAccount', { name: vibeShellAccount.user.name || `#${vibeShellAccount.user.id}` })}
+                      </span>
+                      <span className="font-mono-num font-bold px-1.5 py-0.5 rounded bg-white/85 border border-[#254EDB]/20">
+                        {t('api.balanceLabel')}: ${Number(vibeShellAccount.billing.total_available_usd ?? 0).toFixed(4)}
+                      </span>
+                      {onRefreshAccount && (
+                        <button
+                          type="button"
+                          onClick={onRefreshAccount}
+                          title={t('api.refreshBalance')}
+                          className="p-1 rounded hover:bg-white/70 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                    <a
+                      href={buildVibeShellTopupUrl({ baseUrl: profiles.relay.baseUrl })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-[#254EDB] hover:underline whitespace-nowrap"
+                    >
+                      {t('api.topUpCredits')}
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                )}
                 <p className="border-t border-[#254EDB]/15 pt-2 text-[11px] text-[#1E3A8A]/90 leading-snug">
                   {t('api.vibeShellSuitePrefix')}
                   <a

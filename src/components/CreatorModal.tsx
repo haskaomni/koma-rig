@@ -18,6 +18,7 @@ import {
   ExternalLink,
   Play,
   Dices,
+  Box,
 } from 'lucide-react';
 import type { AvatarLandmarks, AvatarModel, RectNorm, RigPart, UploadDraftRecord } from '../types/rig';
 import { CHARACTER_PROMPT_PRESETS, generateRandomCharacterPrompt } from '../engine/presets';
@@ -26,9 +27,12 @@ import {
   PROVIDER_DEFAULTS,
   decomposeCharacterStreamApi,
   detectLandmarksApi,
+  extractErrorTopupUrl,
   generateCharacterApi,
+  getStoredApiConfig,
   regeneratePartApi,
   removeBackgroundApi,
+  startVibeShellConnect,
 } from '../services/api';
 
 interface DecomposeCheckpoint {
@@ -1014,6 +1018,25 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                   );
                 })}
               </div>
+              {!hasApiKey && (
+                <div className="mt-2.5 flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => startVibeShellConnect(getStoredApiConfig().baseUrl)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#254EDB] hover:bg-[#1D40BC] px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-xs transition cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {t('creator.connectVibeShell')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#DCD6C9] bg-white hover:border-[#254EDB]/50 px-2.5 py-1.5 text-[11px] font-medium text-[#4C4843] cursor-pointer"
+                  >
+                    {t('header.apiSettings')}
+                  </button>
+                </div>
+              )}
             </div>
 
             {errorMsg && (
@@ -1068,7 +1091,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                   <div className="flex flex-wrap items-center gap-2 pl-6">
                     {isQuotaError && (
                       <a
-                        href={PROVIDER_DEFAULTS.relay.keyUrl}
+                        href={extractErrorTopupUrl(errorMsg, getStoredApiConfig().baseUrl)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 rounded-lg bg-[#E85D2A] hover:bg-[#C2471B] px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-xs transition"
@@ -1145,6 +1168,36 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
                     }}
                   />
                 </div>
+              </div>
+            )}
+
+            {(isDecomposing || isGenerating) && (
+              <div
+                data-testid="creator-wait-promo-card"
+                className="mb-3 rounded-xl border border-[#1A7F74]/25 bg-[#E5F4F1]/70 px-3 py-2.5 flex items-center justify-between gap-2.5 flex-wrap sm:flex-nowrap"
+              >
+                <div className="flex items-start gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-[#1A7F74]/12 text-[#1A7F74] flex items-center justify-center shrink-0 mt-0.5">
+                    <Box className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11.5px] font-bold text-[#155E56] leading-snug">
+                      {t('creator.waitPromoTitle')}
+                    </div>
+                    <p className="text-[10.5px] text-[#2A6F67] mt-0.5 leading-snug">
+                      {t('creator.waitPromoDesc')}
+                    </p>
+                  </div>
+                </div>
+                <a
+                  href="https://mawari.vibeshell.ai/?from=koma&slot=wait_card"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#1A7F74] hover:bg-[#156960] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-xs transition shrink-0 whitespace-nowrap"
+                >
+                  {t('creator.waitPromoCta')}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
               </div>
             )}
 

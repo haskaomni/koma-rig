@@ -7,6 +7,21 @@ import type {
   RigPart,
 } from '../types/rig';
 
+export {
+  VIBESHELL_APP_ID,
+  VIBESHELL_BILLING_URL,
+  type VibeShellAccountInfo,
+  type VibeShellBillingSnapshot,
+  type VibeShellConnectResult,
+  buildVibeShellTopupUrl,
+  consumeTopupCancelledFlag,
+  consumeVibeShellConnectCallback,
+  extractErrorTopupUrl,
+  fetchVibeShellAccount,
+  isVibeShellBaseUrl,
+  startVibeShellConnect,
+} from './vibeshellConnect';
+
 export type ApiProviderMode = 'relay' | 'google';
 
 export interface ApiConnectionConfig {
