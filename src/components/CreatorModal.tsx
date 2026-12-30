@@ -76,6 +76,7 @@ interface CreatorModalProps {
   initialDraft?: UploadDraftRecord | null;
   onClose: () => void;
   onOpenSettings: () => void;
+  onRefreshAccount?: () => void;
   onModelReady: (model: AvatarModel) => void;
   onModelCreated?: (model: AvatarModel) => void;
   onDraftSaved?: (draft: { imageUrl: string; name: string; width: number; height: number }) => void;
@@ -93,6 +94,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
   initialDraft = null,
   onClose,
   onOpenSettings,
+  onRefreshAccount,
   onModelReady,
   onModelCreated,
   onDraftSaved,
@@ -314,6 +316,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
       setErrorMsg(err?.message || t('creator.errGenFailed'));
     } finally {
       setIsGenerating(false);
+      onRefreshAccount?.();
     }
   };
 
@@ -653,6 +656,7 @@ export const CreatorModal: React.FC<CreatorModalProps> = ({
     } finally {
       abortRef.current = null;
       setIsDecomposing(false);
+      onRefreshAccount?.();
     }
   };
 

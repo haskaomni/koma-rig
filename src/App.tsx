@@ -3476,6 +3476,9 @@ export default function App() {
           setSelectedDraftForCreator(null);
         }}
         onOpenSettings={() => setSettingsOpen(true)}
+        onRefreshAccount={() => {
+          refreshVibeShellAccount();
+        }}
         onModelCreated={handleModelCreated}
         onModelReady={handleModelReady}
         onDraftSaved={handleDraftSaved}
