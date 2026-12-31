@@ -111,10 +111,10 @@ export const PROVIDER_DEFAULTS: Record<
     visionModel: 'deepseek/deepseek-v4.1-flash-1017',
     chatModel: 'deepseek/deepseek-v4.1-flash-1017',
     keyUrl: 'https://vibeshell.ai/relay/',
-    keyUrlLabel: '前往 VibeShell 领取免费额度',
+    keyUrlLabel: '前往 VibeShell 管理 Key',
     keyPlaceholder: 'sk-vs-...',
     baseUrlPlaceholder: 'https://vibeshell.ai/v1',
-    desc: '默认接入 VibeShell 中转站（https://vibeshell.ai/v1，注册即赠免费体验额度），使用 Gemini 4 + google/nano-banana-3-layer-decomposition 进行动态递归多图层拆解，配合 google/gemini-nano-banana-3 生成立绘与闭眼/张嘴差分。',
+    desc: '默认接入 VibeShell 统一算力底座（https://vibeshell.ai/v1，支持一键授权与共享余额），使用 Gemini 4 + google/nano-banana-3-layer-decomposition 进行动态递归多图层拆解，配合 google/gemini-nano-banana-3 生成立绘与闭眼/张嘴差分。',
   },
   google: {
     label: 'Google 官方 Gemini API',
